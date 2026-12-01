@@ -1,0 +1,23 @@
+# Part 2 (multi-class SDG classifier): heavy ML dependencies, CPU only.
+# Kept out of requirements.txt so CI stays light; tests that need these use pytest.importorskip.
+#
+# Install (Windows / PowerShell, conda env sdg-llm), in this order:
+#   conda activate sdg-llm
+#   pip install torch --index-url https://download.pytorch.org/whl/cpu
+#   pip install -r requirements-ml.txt
+#
+# The first command pins torch to the CPU wheel. Installing torch from plain PyPI can pull a
+# multi-GB CUDA build on Linux; on this project no GPU is used anywhere.
+
+torch>=2.4                     # CPU wheel: install with the --index-url command above
+sentence-transformers>=3.0     # sentence embeddings (also pulls transformers, huggingface-hub)
+scikit-learn>=1.3
+matplotlib>=3.8
+joblib>=1.3
+
+# ---- Optional, only for the optional steps (uncomment to install) ----
+# setfit>=1.1     # few-shot fine-tuning of a small sentence-transformer (models/setfit_model.py).
+#                 # Training is slow on CPU: run only after a timing pilot.
+# ollama>=0.4     # Python client for a local Ollama server (models/local_llm.py). The Ollama app
+#                 # itself is a separate install (https://ollama.com); models <= ~3B params only,
+#                 # on a small subset.
