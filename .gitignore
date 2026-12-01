@@ -4,6 +4,9 @@
 !.env.example
 keys_openai/
 
+# Data: the OSDG file stays local (download it from Zenodo)
+data/
+
 # Python
 __pycache__/
 *.pyc

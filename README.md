@@ -63,6 +63,21 @@ sdg_api/prompts.py  fills the prompt template and splits it into system instruct
 | 422 | SDG outside 1–15, or empty / blank text. Rejected before any OpenAI call. |
 | 502 | The model gave no valid `{"label": 0\|1}` after 3 attempts (the response includes the raw answer and the cost already spent), or OpenAI returned an error. |
 
+## Evaluation against human annotators
+
+*Results coming soon.* The judge is evaluated on a sample of OSDG excerpts by comparing its label with the human majority (more volunteers accepting than rejecting the assigned SDG; ties excluded).
+
+- **Balanced sample:** equal numbers per SDG, half accepted and half rejected by the humans. Most OSDG excerpts were accepted, so a random sample would say little about whether the LLM can reject a wrong label.
+- **Metrics:** accuracy, Cohen's kappa, agreement separately on human-accepted and human-rejected excerpts, and accuracy by level of human agreement (unanimous, clear majority, split), since split human votes put a ceiling on any model.
+- **Safe to run:** every answer is saved immediately (a rerun continues where it stopped), and a budget cap stops the run at $1 by default.
+
+```bash
+# put the OSDG CSV in data/ (not committed), and your key in .env
+python scripts/evaluate_judge.py --data data/osdg-community-data.csv --n 200
+```
+
+Outputs in `results/`: the sample (text IDs and human votes), the LLM predictions with tokens and cost, and a metrics JSON. Excerpt texts are not stored in the repo.
+
 ## Design choices
 
 - **Same task as the human annotators.** A binary relevance decision for one assigned SDG, so LLM and human labels are directly comparable.
@@ -103,7 +118,7 @@ print(r.json()["decision"], r.json()["cost_usd"])
 pytest -q
 ```
 
-19 tests cover valid and invalid input, retries, parsing, cost calculation and prompt building. None of them calls OpenAI.
+23 tests cover valid and invalid input, retries, parsing, cost calculation, prompt building, and the evaluation script (sampling, resuming, budget cap, metrics). None of them calls OpenAI.
 
 ## Project structure
 
@@ -117,12 +132,13 @@ prompts/
   judge/no_exp_no_desc_v3.txt   prompt template
   sdg_description.json          SDG names and goal statements (SDGs 1–15)
 notebooks/demo.ipynb            starts the API and calls it
-tests/test_api.py               test suite (fake OpenAI client)
+scripts/evaluate_judge.py       evaluation against the OSDG human labels
+results/                        evaluation outputs (no excerpt texts)
+tests/                          test suite (fake OpenAI client)
 ```
 
 ## Next steps
 
-- Run the judge on a sample of OSDG excerpts and measure agreement with the human majority label.
 - Compare set-ups from my research: a single judge, a panel of LLMs, and a multi-agent discussion.
 - Add a budget cap and API-key authentication before any public deployment, plus a Dockerfile.
 
