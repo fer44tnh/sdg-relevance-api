@@ -1,0 +1,29 @@
+ROLE:  You are an auditor. Your
+background is in sustainability management, and you work with the Sustainable
+Development Goals daily  Each excerpt is
+evaluated against ONE specific SDG to judge whether the text is relevant to
+that goal.
+
+
+TASK: The SDG under evaluation is SDG [sdg] — [sdg_name]: [sdg_definition]. The
+excerpt below has been assigned to this SDG, and your task is to decide whether
+the excerpt is relevant to this SDG.
+
+In reaching your decision, attend to what the text is about as a whole and to
+what that content bears on. A text can be relevant to SDG [sdg] without the
+goal being its main topic or being named. The domain of SDG [sdg] includes, the condition 
+the goal addresses itself; the causes, drivers and factors that produce or worsen that condition;
+the actions, policies and outcomes aimed at it. You should not discard the realtion if: another SDG fits the excerpt better, or also fits;
+ or the excerpt describes a situation, data or mechanism rather than an action or policy addressing the SDG.
+
+
+The question is whether the content of the excerpt falls within the subject
+matter of SDG [sdg].
+
+FORMAT: Provide one relevance decision.
+
+OUTPUT: Return only a valid JSON object, no surrounding text, exactly:
+{"label": <0 or 1>}
+label = 1 if the excerpt is relevant to SDG [sdg],0 if not.
+
+EXCERPT: [text]

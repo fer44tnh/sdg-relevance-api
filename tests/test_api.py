@@ -1,5 +1,6 @@
 """Tests use a fake OpenAI client: no key needed, no paid calls."""
 
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -114,3 +115,15 @@ def test_excerpt_containing_task_does_not_break_split():
     text = 'The TASK FORCE ON CLIMATE-RELATED FINANCIAL DISCLOSURES recommends scenario analysis.'
     instructions, input_text = split_instructions_input(render_judge_v3(13, text))
     assert 'ROLE' in instructions and text in input_text and 'TASK' not in instructions
+
+
+@pytest.mark.parametrize('prompt_file', sorted((Path(__file__).resolve().parent.parent / 'prompts' / 'judge').glob('*.txt')),
+                         ids=lambda p: p.stem)
+def test_every_prompt_file_renders(prompt_file, monkeypatch):
+    """Each prompt variant has exactly one TASK marker and no unfilled placeholder."""
+    import sdg_api.prompts as prompts
+    template = prompt_file.read_text(encoding='utf-8')
+    assert template.count('TASK') == 1
+    monkeypatch.setattr(prompts, 'JUDGE_TEMPLATE', template)
+    instructions, input_text = prompts.split_instructions_input(prompts.render_judge_v3(7, TEXT))
+    assert instructions.startswith('ROLE') and TEXT in input_text

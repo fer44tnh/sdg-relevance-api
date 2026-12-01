@@ -97,11 +97,13 @@ The judge is evaluated on a sample of OSDG excerpts by comparing its label with 
 
 Two more prompt variants were run on **the same 200 excerpts**, plus a panel (majority vote of the three prompts, no extra API calls):
 
-- **v3**: `judge/no_exp_no_desc_v3.txt` (baseline above)
-- **relevance**: `judge/no_exp_no_desc_relevance.txt`
-- **data verification**: `judge/no_exp_no_desc_data_verification.txt`
+| Variant | Role given to the model | Added guidance |
+|---|---|---|
+| **v3** ([prompt](prompts/judge/no_exp_no_desc_v3.txt)) | Data annotator and SDG expert | None: only asks whether the excerpt falls within the subject matter of the SDG |
+| **relevance** ([prompt](prompts/judge/no_exp_no_desc_relevance.txt)) | Auditor with a sustainability-management background | Broad reading: judge what the text is about as a whole, including causes, drivers and outcomes of the condition the goal addresses. Do not reject because another SDG fits better, or because the text describes a situation or data rather than an action |
+| **data verification** ([prompt](prompts/judge/no_exp_no_desc_data_verification.txt)) | Auditor with an accounting and audit background | Evidence-based reading: check which SDG terms actually appear, whether they are used in their proper sense or incidentally, how specific and how hedged they are, and whether the link can be traced to particular words |
 
-Same model, settings and output format; only the prompt wording differs.
+Same model, settings, task statement and output format; only the role and the guidance differ. The prompt files are kept exactly as used, including minor typos.
 
 | | v3 | relevance | data verification | panel (3 prompts) |
 |---|---|---|---|---|
@@ -124,6 +126,7 @@ Neither difference is statistically significant with 200 excerpts.
 
 **What this shows**
 
+- **The results follow the guidance.** The prompt that asks for a broad reading accepts the most; the one that asks for textual evidence accepts the least.
 - **The prompts are perfectly nested.** On all 200 excerpts, whenever the strictest prompt (data verification) says "relevant", v3 does too, and whenever v3 does, the most lenient prompt (relevance) does too. There is not a single exception. The wording does not change *which* excerpts the model finds more relevant; it only moves the **acceptance threshold**. A stricter prompt catches more wrong labels (63% vs. 46%) at the cost of rejecting more correct ones (91% vs. 98% agreement on accepted excerpts), and Cohen's kappa barely moves.
 - **That is why the panel adds nothing.** With three nested judges, the majority vote is always the middle one, so the panel equals v3 on every excerpt while costing 3.7 times as much. A panel helps only when its members make *different* mistakes, for example different model families, not different wordings of the same model.
 - **Where the prompts disagree:** 14 of the 24 excerpts on which they differ are split human votes. The wording matters most exactly where humans themselves disagree.
@@ -186,7 +189,7 @@ print(r.json()["decision"], r.json()["cost_usd"])
 pytest -q
 ```
 
-23 tests cover valid and invalid input, retries, parsing, cost calculation, prompt building, and the evaluation script (sampling, resuming, budget cap, metrics). None of them calls OpenAI.
+26 tests cover valid and invalid input, retries, parsing, cost calculation, prompt building, and the evaluation script (sampling, resuming, budget cap, metrics), and that every prompt file renders. None of them calls OpenAI.
 
 ## Project structure
 
@@ -197,7 +200,7 @@ sdg_api/
   judge.py      classify(): OpenAI call, retries, label parsing, cost
   api.py        FastAPI app: /health and /classify
 prompts/
-  judge/no_exp_no_desc_v3.txt   prompt template
+  judge/                        prompt templates (v3, relevance, data verification)
   sdg_description.json          SDG names and goal statements (SDGs 1–15)
 notebooks/demo.ipynb            starts the API and calls it
 scripts/evaluate_judge.py       evaluation against the OSDG human labels
