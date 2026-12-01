@@ -1,0 +1,131 @@
+# SDG relevance API
+
+A small API that uses an LLM as a judge: given a text excerpt and a UN Sustainable Development Goal (SDG), it decides whether the excerpt is relevant to that goal, and reports the token usage and cost of the decision.
+
+It comes from my PhD research on human vs. LLM annotation of sustainability texts. The task mirrors the one human volunteers performed for the [OSDG Community Dataset](https://doi.org/10.5281/zenodo.5550238): read an excerpt, look at the SDG it was assigned to, and say whether it fits. Because the LLM answers the same yes/no question as the humans, its decisions can be compared directly with theirs.
+
+> **This repository is an example, not a hosted service.** Nothing runs online. To try it, you run it on your own machine with your own OpenAI key.
+
+## Example
+
+**Request:** `POST /classify`
+
+```json
+{
+  "text": "The integrated model and all businesses are fully mobilised and committed to supporting clients in the transition towards a sustainable and low-carbon economy through, in particular, the Low-Carbon Transition Group, an organisation of 200 professionals dedicated to supporting clients in accelerating their transition.",
+  "sdg": 13
+}
+```
+
+**Response** (recorded 1 Dec 2026):
+
+```json
+{
+  "sdg": 13,
+  "sdg_name": "Climate Action",
+  "label": 1,
+  "decision": "relevant",
+  "raw_response": "{\"label\": 1}",
+  "model": "gpt-4.1-2025-04-14",
+  "prompt": "judge/no_exp_no_desc_v3.txt",
+  "n_api_calls": 1,
+  "usage": {"input_tokens": 237, "cached_input_tokens": 0, "output_tokens": 7},
+  "cost_usd": 0.00053
+}
+```
+
+**Cost:** about $0.0005 per excerpt with GPT-4.1, so roughly $0.11 for 200 excerpts and $17 for the full dataset (32,120 excerpts), assuming similar excerpt lengths.
+
+## How it works
+
+```
+caller (notebook, script, web page)
+   │  POST /classify {"text", "sdg"}
+   ▼
+sdg_api/api.py      FastAPI: validates input, maps errors to HTTP status codes
+   │
+   ▼
+sdg_api/judge.py    builds the prompt, calls OpenAI, parses {"label": 0|1}, computes cost
+   │
+   ▼
+sdg_api/prompts.py  fills the prompt template and splits it into system instructions / user input
+```
+
+| Endpoint | What it does | OpenAI call? |
+|---|---|---|
+| `GET /health` | Checks the server is up; returns model, prompt version and valid SDGs | No |
+| `POST /classify` | Judges one excerpt against one SDG | Yes, 1 (more only on retry) |
+
+**Errors**
+
+| Status | When |
+|---|---|
+| 422 | SDG outside 1–15, or empty / blank text. Rejected before any OpenAI call. |
+| 502 | The model gave no valid `{"label": 0\|1}` after 3 attempts (the response includes the raw answer and the cost already spent), or OpenAI returned an error. |
+
+## Design choices
+
+- **Same task as the human annotators.** A binary relevance decision for one assigned SDG, so LLM and human labels are directly comparable.
+- **Pinned model snapshot** (`gpt-4.1-2025-04-14`) and a **versioned prompt file**, both returned with every answer, so any result can be traced back and reproduced.
+- **Cost is never hidden.** Every response reports tokens and cost in USD. Retries are summed into the total, and failed requests still report what they cost. Cached input tokens are tracked and priced at OpenAI's cached rate.
+- **Strict output parsing.** The model must return `{"label": 0}` or `{"label": 1}`. Anything else triggers a retry (up to 3 calls in total), then a 502.
+- **Input checked before spending.** Invalid requests are rejected with 422 before any paid call.
+- **Prompt split into system and user messages** at a `TASK` marker in a single readable template, so the role and rules go in the system message and the specific excerpt in the user message.
+- **Tests without a key.** The test suite uses a fake OpenAI client, so it runs for free on every push (GitHub Actions).
+
+## Run it locally
+
+Requires Python 3.10+ and your own OpenAI API key.
+
+```bash
+git clone https://github.com/fer44tnh/sdg-relevance-api.git
+cd sdg-relevance-api
+pip install -r requirements.txt
+
+cp .env.example .env        # then put your own key in .env (never committed)
+uvicorn sdg_api.api:app --reload
+```
+
+Open http://127.0.0.1:8000/docs to try the endpoints in the browser, or see [`notebooks/demo.ipynb`](notebooks/demo.ipynb).
+
+From Python:
+
+```python
+import requests
+r = requests.post("http://127.0.0.1:8000/classify",
+                  json={"text": "Access to clean drinking water in rural villages", "sdg": 6})
+print(r.json()["decision"], r.json()["cost_usd"])
+```
+
+## Tests
+
+```bash
+pytest -q
+```
+
+19 tests cover valid and invalid input, retries, parsing, cost calculation and prompt building. None of them calls OpenAI.
+
+## Project structure
+
+```
+sdg_api/
+  config.py     paths, model, SDG descriptions, OpenAI client (key read from .env)
+  prompts.py    prompt template filling and instructions/input split
+  judge.py      classify(): OpenAI call, retries, label parsing, cost
+  api.py        FastAPI app: /health and /classify
+prompts/
+  judge/no_exp_no_desc_v3.txt   prompt template
+  sdg_description.json          SDG names and goal statements (SDGs 1–15)
+notebooks/demo.ipynb            starts the API and calls it
+tests/test_api.py               test suite (fake OpenAI client)
+```
+
+## Next steps
+
+- Run the judge on a sample of OSDG excerpts and measure agreement with the human majority label.
+- Compare set-ups from my research: a single judge, a panel of LLMs, and a multi-agent discussion.
+- Add a budget cap and API-key authentication before any public deployment, plus a Dockerfile.
+
+## Author
+
+Fernando Díaz, PhD candidate (IÉSEG School of Management), working on NLP and LLMs for sustainability reporting.
