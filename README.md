@@ -34,7 +34,7 @@ It comes from my PhD research on human vs. LLM annotation of sustainability text
 }
 ```
 
-**Cost:** about $0.0005 per excerpt with GPT-4.1, so roughly $0.11 for 200 excerpts and $17 for the full dataset (32,120 excerpts), assuming similar excerpt lengths.
+**Cost:** measured at $0.00066 per excerpt on average with GPT-4.1 ($0.13 for the 200-excerpt evaluation), so about $21 for the full dataset (32,120 excerpts).
 
 ## How it works
 
@@ -65,7 +65,37 @@ sdg_api/prompts.py  fills the prompt template and splits it into system instruct
 
 ## Evaluation against human annotators
 
-*Results coming soon.* The judge is evaluated on a sample of OSDG excerpts by comparing its label with the human majority (more volunteers accepting than rejecting the assigned SDG; ties excluded).
+The judge is evaluated on a sample of OSDG excerpts by comparing its label with the human majority (more volunteers accepting than rejecting the assigned SDG; ties excluded).
+
+### Results: 200 excerpts, GPT-4.1, prompt v3 (1 Dec 2026)
+
+| Metric | Value |
+|---|---|
+| Accuracy vs. human majority | **77%** (95% CI 71–82%) |
+| Cohen's kappa | **0.53** (moderate agreement) |
+| Agrees when humans **accepted** the SDG | 94% (99 / 105) |
+| Agrees when humans **rejected** the SDG | 58% (55 / 95) |
+| Failed or unparseable answers | 0 / 200 |
+| Cost | **$0.13** in total, $0.00066 per excerpt (about $21 for all 32,120) |
+
+**Accuracy depends on how much the humans agreed among themselves:**
+
+| Human agreement | n | LLM accuracy |
+|---|---|---|
+| Unanimous | 75 | **97%** |
+| Clear majority (agreement ≥ 0.5) | 47 | 81% |
+| Split (agreement < 0.5) | 78 | 55% |
+
+**What this shows**
+
+- **Where humans are unanimous, the LLM almost always agrees with them** (97%). This holds for rejections too: when every volunteer rejected the label, the LLM rejected it 94% of the time (15 / 16).
+- **The LLM is more inclusive than the human majority.** It called 70% of excerpts relevant, against 53% for the humans. Most of the gap comes from excerpts that humans rejected by a narrow margin (e.g. 1 yes vs. 2 no): there, the LLM accepted the label 57% of the time. On these texts the "correct" answer is itself contested, so part of the disagreement is ambiguity in the task, not error by the model.
+- **For an auditing use case**, the weak spot is catching wrong labels (58% overall). Improving that is the next step: a stricter relevance criterion in the prompt, examples of rejected excerpts, or a panel of judges.
+- Per-SDG accuracy is in [`results/judge_metrics_200.json`](results/judge_metrics_200.json), but with 12–18 excerpts per SDG, differences between goals are within noise.
+
+The sample is balanced by design (52% accepted by humans). OSDG as a whole has a higher share of accepted excerpts, so accuracy on a random sample would likely be higher, given how well the LLM agrees on accepted texts.
+
+### Method
 
 - **Balanced sample:** equal numbers per SDG, half accepted and half rejected by the humans. Most OSDG excerpts were accepted, so a random sample would say little about whether the LLM can reject a wrong label.
 - **Metrics:** accuracy, Cohen's kappa, agreement separately on human-accepted and human-rejected excerpts, and accuracy by level of human agreement (unanimous, clear majority, split), since split human votes put a ceiling on any model.
@@ -139,7 +169,9 @@ tests/                          test suite (fake OpenAI client)
 
 ## Next steps
 
+- Improve detection of wrong labels (currently 58%): test a stricter prompt and examples of rejected excerpts on the same 200-excerpt sample, so versions are directly comparable.
 - Compare set-ups from my research: a single judge, a panel of LLMs, and a multi-agent discussion.
+- Turn the unanimous excerpts into a fixed test set with a minimum accuracy, checked automatically before any prompt or model change.
 - Add a budget cap and API-key authentication before any public deployment, plus a Dockerfile.
 
 ## Author

@@ -1,0 +1,114 @@
+{
+  "model": "gpt-4.1-2025-04-14",
+  "prompt": "judge/no_exp_no_desc_v3.txt",
+  "seed": 42,
+  "n_sampled": 200,
+  "n_scored": 200,
+  "n_failed": 0,
+  "accuracy": 0.77,
+  "cohen_kappa": 0.531,
+  "recall_accepted": 0.943,
+  "recall_rejected": 0.579,
+  "confusion": {
+    "human1_llm1": 99,
+    "human1_llm0": 6,
+    "human0_llm1": 40,
+    "human0_llm0": 55
+  },
+  "total_cost_usd": 0.1313,
+  "cost_per_excerpt_usd": 0.000656,
+  "by_agreement": [
+    {
+      "band": "clear majority (>= 0.5)",
+      "n": 47,
+      "accuracy": 0.809
+    },
+    {
+      "band": "split (< 0.5)",
+      "n": 78,
+      "accuracy": 0.551
+    },
+    {
+      "band": "unanimous",
+      "n": 75,
+      "accuracy": 0.973
+    }
+  ],
+  "by_sdg": [
+    {
+      "sdg": 1,
+      "n": 14,
+      "accuracy": 0.571
+    },
+    {
+      "sdg": 2,
+      "n": 14,
+      "accuracy": 1.0
+    },
+    {
+      "sdg": 3,
+      "n": 12,
+      "accuracy": 0.833
+    },
+    {
+      "sdg": 4,
+      "n": 14,
+      "accuracy": 0.929
+    },
+    {
+      "sdg": 5,
+      "n": 18,
+      "accuracy": 0.667
+    },
+    {
+      "sdg": 6,
+      "n": 13,
+      "accuracy": 0.769
+    },
+    {
+      "sdg": 7,
+      "n": 13,
+      "accuracy": 0.923
+    },
+    {
+      "sdg": 8,
+      "n": 14,
+      "accuracy": 0.643
+    },
+    {
+      "sdg": 9,
+      "n": 13,
+      "accuracy": 0.692
+    },
+    {
+      "sdg": 10,
+      "n": 13,
+      "accuracy": 0.769
+    },
+    {
+      "sdg": 11,
+      "n": 12,
+      "accuracy": 0.833
+    },
+    {
+      "sdg": 12,
+      "n": 12,
+      "accuracy": 0.583
+    },
+    {
+      "sdg": 13,
+      "n": 13,
+      "accuracy": 0.692
+    },
+    {
+      "sdg": 14,
+      "n": 12,
+      "accuracy": 0.917
+    },
+    {
+      "sdg": 15,
+      "n": 13,
+      "accuracy": 0.769
+    }
+  ]
+}
