@@ -1,0 +1,960 @@
+{
+  "source": {
+    "file": "osdg-community-dataset-v21-09-30.csv",
+    "sha256": "cf77df3f79220e4a829a59845d85249881bc9c1502b9e65b9d0fd03c357c5753",
+    "rows_sdg_1_15": 32120,
+    "documents": 2683
+  },
+  "split_config": {
+    "method": "StratifiedGroupKFold by document (doi), stratified by sdg",
+    "seed": 42,
+    "n_folds": 20,
+    "test_folds": 3,
+    "val_folds": 3
+  },
+  "label_construction": {
+    "overall": {
+      "total": 32120,
+      "kept": 25788,
+      "dropped_rejected": 5260,
+      "dropped_tie": 1072
+    },
+    "per_sdg": {
+      "1": {
+        "total": 2740,
+        "kept": 1996,
+        "dropped_rejected": 622,
+        "dropped_tie": 122
+      },
+      "2": {
+        "total": 2463,
+        "kept": 1690,
+        "dropped_rejected": 641,
+        "dropped_tie": 132
+      },
+      "3": {
+        "total": 2698,
+        "kept": 2410,
+        "dropped_rejected": 229,
+        "dropped_tie": 59
+      },
+      "4": {
+        "total": 3740,
+        "kept": 3174,
+        "dropped_rejected": 480,
+        "dropped_tie": 86
+      },
+      "5": {
+        "total": 4327,
+        "kept": 3245,
+        "dropped_rejected": 949,
+        "dropped_tie": 133
+      },
+      "6": {
+        "total": 2826,
+        "kept": 2097,
+        "dropped_rejected": 616,
+        "dropped_tie": 113
+      },
+      "7": {
+        "total": 2808,
+        "kept": 2290,
+        "dropped_rejected": 441,
+        "dropped_tie": 77
+      },
+      "8": {
+        "total": 1517,
+        "kept": 1305,
+        "dropped_rejected": 163,
+        "dropped_tie": 49
+      },
+      "9": {
+        "total": 1093,
+        "kept": 992,
+        "dropped_rejected": 70,
+        "dropped_tie": 31
+      },
+      "10": {
+        "total": 1027,
+        "kept": 778,
+        "dropped_rejected": 189,
+        "dropped_tie": 60
+      },
+      "11": {
+        "total": 2286,
+        "kept": 1943,
+        "dropped_rejected": 265,
+        "dropped_tie": 78
+      },
+      "12": {
+        "total": 463,
+        "kept": 393,
+        "dropped_rejected": 53,
+        "dropped_tie": 17
+      },
+      "13": {
+        "total": 2085,
+        "kept": 1734,
+        "dropped_rejected": 301,
+        "dropped_tie": 50
+      },
+      "14": {
+        "total": 1087,
+        "kept": 929,
+        "dropped_rejected": 130,
+        "dropped_tie": 28
+      },
+      "15": {
+        "total": 960,
+        "kept": 812,
+        "dropped_rejected": 111,
+        "dropped_tie": 37
+      }
+    }
+  },
+  "duplicates": {
+    "all_rows": {
+      "normalization": "lowercase + collapse whitespace",
+      "n_duplicate_groups": 0,
+      "n_rows_in_duplicate_groups": 0,
+      "n_extra_copies": 0,
+      "n_groups_with_conflicting_sdg": 0,
+      "n_groups_spanning_documents": 0
+    },
+    "accepted_rows": {
+      "normalization": "lowercase + collapse whitespace",
+      "n_duplicate_groups": 0,
+      "n_rows_in_duplicate_groups": 0,
+      "n_extra_copies": 0,
+      "n_groups_with_conflicting_sdg": 0,
+      "n_groups_spanning_documents": 0
+    }
+  },
+  "final_rows": 25788,
+  "per_split": {
+    "train": {
+      "excerpts": 18033,
+      "documents": 1835
+    },
+    "val": {
+      "excerpts": 3889,
+      "documents": 390
+    },
+    "test": {
+      "excerpts": 3866,
+      "documents": 390
+    }
+  },
+  "counts": [
+    {
+      "split": "test",
+      "sdg": 1,
+      "agreement_band": "clear",
+      "n": 67
+    },
+    {
+      "split": "test",
+      "sdg": 1,
+      "agreement_band": "narrow",
+      "n": 104
+    },
+    {
+      "split": "test",
+      "sdg": 1,
+      "agreement_band": "unanimous",
+      "n": 131
+    },
+    {
+      "split": "test",
+      "sdg": 2,
+      "agreement_band": "clear",
+      "n": 47
+    },
+    {
+      "split": "test",
+      "sdg": 2,
+      "agreement_band": "narrow",
+      "n": 91
+    },
+    {
+      "split": "test",
+      "sdg": 2,
+      "agreement_band": "unanimous",
+      "n": 106
+    },
+    {
+      "split": "test",
+      "sdg": 3,
+      "agreement_band": "clear",
+      "n": 63
+    },
+    {
+      "split": "test",
+      "sdg": 3,
+      "agreement_band": "narrow",
+      "n": 48
+    },
+    {
+      "split": "test",
+      "sdg": 3,
+      "agreement_band": "unanimous",
+      "n": 250
+    },
+    {
+      "split": "test",
+      "sdg": 4,
+      "agreement_band": "clear",
+      "n": 129
+    },
+    {
+      "split": "test",
+      "sdg": 4,
+      "agreement_band": "narrow",
+      "n": 85
+    },
+    {
+      "split": "test",
+      "sdg": 4,
+      "agreement_band": "unanimous",
+      "n": 262
+    },
+    {
+      "split": "test",
+      "sdg": 5,
+      "agreement_band": "clear",
+      "n": 132
+    },
+    {
+      "split": "test",
+      "sdg": 5,
+      "agreement_band": "narrow",
+      "n": 86
+    },
+    {
+      "split": "test",
+      "sdg": 5,
+      "agreement_band": "unanimous",
+      "n": 269
+    },
+    {
+      "split": "test",
+      "sdg": 6,
+      "agreement_band": "clear",
+      "n": 72
+    },
+    {
+      "split": "test",
+      "sdg": 6,
+      "agreement_band": "narrow",
+      "n": 71
+    },
+    {
+      "split": "test",
+      "sdg": 6,
+      "agreement_band": "unanimous",
+      "n": 171
+    },
+    {
+      "split": "test",
+      "sdg": 7,
+      "agreement_band": "clear",
+      "n": 108
+    },
+    {
+      "split": "test",
+      "sdg": 7,
+      "agreement_band": "narrow",
+      "n": 84
+    },
+    {
+      "split": "test",
+      "sdg": 7,
+      "agreement_band": "unanimous",
+      "n": 169
+    },
+    {
+      "split": "test",
+      "sdg": 8,
+      "agreement_band": "clear",
+      "n": 29
+    },
+    {
+      "split": "test",
+      "sdg": 8,
+      "agreement_band": "narrow",
+      "n": 51
+    },
+    {
+      "split": "test",
+      "sdg": 8,
+      "agreement_band": "unanimous",
+      "n": 115
+    },
+    {
+      "split": "test",
+      "sdg": 9,
+      "agreement_band": "clear",
+      "n": 39
+    },
+    {
+      "split": "test",
+      "sdg": 9,
+      "agreement_band": "narrow",
+      "n": 28
+    },
+    {
+      "split": "test",
+      "sdg": 9,
+      "agreement_band": "unanimous",
+      "n": 77
+    },
+    {
+      "split": "test",
+      "sdg": 10,
+      "agreement_band": "clear",
+      "n": 27
+    },
+    {
+      "split": "test",
+      "sdg": 10,
+      "agreement_band": "narrow",
+      "n": 40
+    },
+    {
+      "split": "test",
+      "sdg": 10,
+      "agreement_band": "unanimous",
+      "n": 50
+    },
+    {
+      "split": "test",
+      "sdg": 11,
+      "agreement_band": "clear",
+      "n": 59
+    },
+    {
+      "split": "test",
+      "sdg": 11,
+      "agreement_band": "narrow",
+      "n": 77
+    },
+    {
+      "split": "test",
+      "sdg": 11,
+      "agreement_band": "unanimous",
+      "n": 154
+    },
+    {
+      "split": "test",
+      "sdg": 12,
+      "agreement_band": "clear",
+      "n": 14
+    },
+    {
+      "split": "test",
+      "sdg": 12,
+      "agreement_band": "narrow",
+      "n": 16
+    },
+    {
+      "split": "test",
+      "sdg": 12,
+      "agreement_band": "unanimous",
+      "n": 28
+    },
+    {
+      "split": "test",
+      "sdg": 13,
+      "agreement_band": "clear",
+      "n": 70
+    },
+    {
+      "split": "test",
+      "sdg": 13,
+      "agreement_band": "narrow",
+      "n": 53
+    },
+    {
+      "split": "test",
+      "sdg": 13,
+      "agreement_band": "unanimous",
+      "n": 134
+    },
+    {
+      "split": "test",
+      "sdg": 14,
+      "agreement_band": "clear",
+      "n": 35
+    },
+    {
+      "split": "test",
+      "sdg": 14,
+      "agreement_band": "narrow",
+      "n": 26
+    },
+    {
+      "split": "test",
+      "sdg": 14,
+      "agreement_band": "unanimous",
+      "n": 78
+    },
+    {
+      "split": "test",
+      "sdg": 15,
+      "agreement_band": "clear",
+      "n": 33
+    },
+    {
+      "split": "test",
+      "sdg": 15,
+      "agreement_band": "narrow",
+      "n": 23
+    },
+    {
+      "split": "test",
+      "sdg": 15,
+      "agreement_band": "unanimous",
+      "n": 65
+    },
+    {
+      "split": "train",
+      "sdg": 1,
+      "agreement_band": "clear",
+      "n": 403
+    },
+    {
+      "split": "train",
+      "sdg": 1,
+      "agreement_band": "narrow",
+      "n": 373
+    },
+    {
+      "split": "train",
+      "sdg": 1,
+      "agreement_band": "unanimous",
+      "n": 621
+    },
+    {
+      "split": "train",
+      "sdg": 2,
+      "agreement_band": "clear",
+      "n": 287
+    },
+    {
+      "split": "train",
+      "sdg": 2,
+      "agreement_band": "narrow",
+      "n": 439
+    },
+    {
+      "split": "train",
+      "sdg": 2,
+      "agreement_band": "unanimous",
+      "n": 414
+    },
+    {
+      "split": "train",
+      "sdg": 3,
+      "agreement_band": "clear",
+      "n": 352
+    },
+    {
+      "split": "train",
+      "sdg": 3,
+      "agreement_band": "narrow",
+      "n": 259
+    },
+    {
+      "split": "train",
+      "sdg": 3,
+      "agreement_band": "unanimous",
+      "n": 1078
+    },
+    {
+      "split": "train",
+      "sdg": 4,
+      "agreement_band": "clear",
+      "n": 575
+    },
+    {
+      "split": "train",
+      "sdg": 4,
+      "agreement_band": "narrow",
+      "n": 363
+    },
+    {
+      "split": "train",
+      "sdg": 4,
+      "agreement_band": "unanimous",
+      "n": 1284
+    },
+    {
+      "split": "train",
+      "sdg": 5,
+      "agreement_band": "clear",
+      "n": 594
+    },
+    {
+      "split": "train",
+      "sdg": 5,
+      "agreement_band": "narrow",
+      "n": 399
+    },
+    {
+      "split": "train",
+      "sdg": 5,
+      "agreement_band": "unanimous",
+      "n": 1279
+    },
+    {
+      "split": "train",
+      "sdg": 6,
+      "agreement_band": "clear",
+      "n": 334
+    },
+    {
+      "split": "train",
+      "sdg": 6,
+      "agreement_band": "narrow",
+      "n": 372
+    },
+    {
+      "split": "train",
+      "sdg": 6,
+      "agreement_band": "unanimous",
+      "n": 763
+    },
+    {
+      "split": "train",
+      "sdg": 7,
+      "agreement_band": "clear",
+      "n": 408
+    },
+    {
+      "split": "train",
+      "sdg": 7,
+      "agreement_band": "narrow",
+      "n": 351
+    },
+    {
+      "split": "train",
+      "sdg": 7,
+      "agreement_band": "unanimous",
+      "n": 848
+    },
+    {
+      "split": "train",
+      "sdg": 8,
+      "agreement_band": "clear",
+      "n": 164
+    },
+    {
+      "split": "train",
+      "sdg": 8,
+      "agreement_band": "narrow",
+      "n": 227
+    },
+    {
+      "split": "train",
+      "sdg": 8,
+      "agreement_band": "unanimous",
+      "n": 525
+    },
+    {
+      "split": "train",
+      "sdg": 9,
+      "agreement_band": "clear",
+      "n": 166
+    },
+    {
+      "split": "train",
+      "sdg": 9,
+      "agreement_band": "narrow",
+      "n": 139
+    },
+    {
+      "split": "train",
+      "sdg": 9,
+      "agreement_band": "unanimous",
+      "n": 399
+    },
+    {
+      "split": "train",
+      "sdg": 10,
+      "agreement_band": "clear",
+      "n": 126
+    },
+    {
+      "split": "train",
+      "sdg": 10,
+      "agreement_band": "narrow",
+      "n": 169
+    },
+    {
+      "split": "train",
+      "sdg": 10,
+      "agreement_band": "unanimous",
+      "n": 250
+    },
+    {
+      "split": "train",
+      "sdg": 11,
+      "agreement_band": "clear",
+      "n": 316
+    },
+    {
+      "split": "train",
+      "sdg": 11,
+      "agreement_band": "narrow",
+      "n": 311
+    },
+    {
+      "split": "train",
+      "sdg": 11,
+      "agreement_band": "unanimous",
+      "n": 728
+    },
+    {
+      "split": "train",
+      "sdg": 12,
+      "agreement_band": "clear",
+      "n": 85
+    },
+    {
+      "split": "train",
+      "sdg": 12,
+      "agreement_band": "narrow",
+      "n": 66
+    },
+    {
+      "split": "train",
+      "sdg": 12,
+      "agreement_band": "unanimous",
+      "n": 125
+    },
+    {
+      "split": "train",
+      "sdg": 13,
+      "agreement_band": "clear",
+      "n": 354
+    },
+    {
+      "split": "train",
+      "sdg": 13,
+      "agreement_band": "narrow",
+      "n": 326
+    },
+    {
+      "split": "train",
+      "sdg": 13,
+      "agreement_band": "unanimous",
+      "n": 540
+    },
+    {
+      "split": "train",
+      "sdg": 14,
+      "agreement_band": "clear",
+      "n": 168
+    },
+    {
+      "split": "train",
+      "sdg": 14,
+      "agreement_band": "narrow",
+      "n": 80
+    },
+    {
+      "split": "train",
+      "sdg": 14,
+      "agreement_band": "unanimous",
+      "n": 403
+    },
+    {
+      "split": "train",
+      "sdg": 15,
+      "agreement_band": "clear",
+      "n": 138
+    },
+    {
+      "split": "train",
+      "sdg": 15,
+      "agreement_band": "narrow",
+      "n": 113
+    },
+    {
+      "split": "train",
+      "sdg": 15,
+      "agreement_band": "unanimous",
+      "n": 319
+    },
+    {
+      "split": "val",
+      "sdg": 1,
+      "agreement_band": "clear",
+      "n": 75
+    },
+    {
+      "split": "val",
+      "sdg": 1,
+      "agreement_band": "narrow",
+      "n": 106
+    },
+    {
+      "split": "val",
+      "sdg": 1,
+      "agreement_band": "unanimous",
+      "n": 116
+    },
+    {
+      "split": "val",
+      "sdg": 2,
+      "agreement_band": "clear",
+      "n": 79
+    },
+    {
+      "split": "val",
+      "sdg": 2,
+      "agreement_band": "narrow",
+      "n": 127
+    },
+    {
+      "split": "val",
+      "sdg": 2,
+      "agreement_band": "unanimous",
+      "n": 100
+    },
+    {
+      "split": "val",
+      "sdg": 3,
+      "agreement_band": "clear",
+      "n": 78
+    },
+    {
+      "split": "val",
+      "sdg": 3,
+      "agreement_band": "narrow",
+      "n": 59
+    },
+    {
+      "split": "val",
+      "sdg": 3,
+      "agreement_band": "unanimous",
+      "n": 223
+    },
+    {
+      "split": "val",
+      "sdg": 4,
+      "agreement_band": "clear",
+      "n": 129
+    },
+    {
+      "split": "val",
+      "sdg": 4,
+      "agreement_band": "narrow",
+      "n": 94
+    },
+    {
+      "split": "val",
+      "sdg": 4,
+      "agreement_band": "unanimous",
+      "n": 253
+    },
+    {
+      "split": "val",
+      "sdg": 5,
+      "agreement_band": "clear",
+      "n": 134
+    },
+    {
+      "split": "val",
+      "sdg": 5,
+      "agreement_band": "narrow",
+      "n": 81
+    },
+    {
+      "split": "val",
+      "sdg": 5,
+      "agreement_band": "unanimous",
+      "n": 271
+    },
+    {
+      "split": "val",
+      "sdg": 6,
+      "agreement_band": "clear",
+      "n": 62
+    },
+    {
+      "split": "val",
+      "sdg": 6,
+      "agreement_band": "narrow",
+      "n": 67
+    },
+    {
+      "split": "val",
+      "sdg": 6,
+      "agreement_band": "unanimous",
+      "n": 185
+    },
+    {
+      "split": "val",
+      "sdg": 7,
+      "agreement_band": "clear",
+      "n": 91
+    },
+    {
+      "split": "val",
+      "sdg": 7,
+      "agreement_band": "narrow",
+      "n": 62
+    },
+    {
+      "split": "val",
+      "sdg": 7,
+      "agreement_band": "unanimous",
+      "n": 169
+    },
+    {
+      "split": "val",
+      "sdg": 8,
+      "agreement_band": "clear",
+      "n": 37
+    },
+    {
+      "split": "val",
+      "sdg": 8,
+      "agreement_band": "narrow",
+      "n": 51
+    },
+    {
+      "split": "val",
+      "sdg": 8,
+      "agreement_band": "unanimous",
+      "n": 106
+    },
+    {
+      "split": "val",
+      "sdg": 9,
+      "agreement_band": "clear",
+      "n": 31
+    },
+    {
+      "split": "val",
+      "sdg": 9,
+      "agreement_band": "narrow",
+      "n": 27
+    },
+    {
+      "split": "val",
+      "sdg": 9,
+      "agreement_band": "unanimous",
+      "n": 86
+    },
+    {
+      "split": "val",
+      "sdg": 10,
+      "agreement_band": "clear",
+      "n": 28
+    },
+    {
+      "split": "val",
+      "sdg": 10,
+      "agreement_band": "narrow",
+      "n": 40
+    },
+    {
+      "split": "val",
+      "sdg": 10,
+      "agreement_band": "unanimous",
+      "n": 48
+    },
+    {
+      "split": "val",
+      "sdg": 11,
+      "agreement_band": "clear",
+      "n": 66
+    },
+    {
+      "split": "val",
+      "sdg": 11,
+      "agreement_band": "narrow",
+      "n": 88
+    },
+    {
+      "split": "val",
+      "sdg": 11,
+      "agreement_band": "unanimous",
+      "n": 144
+    },
+    {
+      "split": "val",
+      "sdg": 12,
+      "agreement_band": "clear",
+      "n": 17
+    },
+    {
+      "split": "val",
+      "sdg": 12,
+      "agreement_band": "narrow",
+      "n": 21
+    },
+    {
+      "split": "val",
+      "sdg": 12,
+      "agreement_band": "unanimous",
+      "n": 21
+    },
+    {
+      "split": "val",
+      "sdg": 13,
+      "agreement_band": "clear",
+      "n": 79
+    },
+    {
+      "split": "val",
+      "sdg": 13,
+      "agreement_band": "narrow",
+      "n": 49
+    },
+    {
+      "split": "val",
+      "sdg": 13,
+      "agreement_band": "unanimous",
+      "n": 129
+    },
+    {
+      "split": "val",
+      "sdg": 14,
+      "agreement_band": "clear",
+      "n": 26
+    },
+    {
+      "split": "val",
+      "sdg": 14,
+      "agreement_band": "narrow",
+      "n": 16
+    },
+    {
+      "split": "val",
+      "sdg": 14,
+      "agreement_band": "unanimous",
+      "n": 97
+    },
+    {
+      "split": "val",
+      "sdg": 15,
+      "agreement_band": "clear",
+      "n": 36
+    },
+    {
+      "split": "val",
+      "sdg": 15,
+      "agreement_band": "narrow",
+      "n": 23
+    },
+    {
+      "split": "val",
+      "sdg": 15,
+      "agreement_band": "unanimous",
+      "n": 62
+    }
+  ]
+}
