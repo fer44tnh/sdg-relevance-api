@@ -93,6 +93,44 @@ The judge is evaluated on a sample of OSDG excerpts by comparing its label with 
 - **For an auditing use case**, the weak spot is catching wrong labels (58% overall). Improving that is the next step: a stricter relevance criterion in the prompt, examples of rejected excerpts, or a panel of judges.
 - Per-SDG accuracy is in [`results/judge_metrics_200.json`](results/judge_metrics_200.json), but with 12–18 excerpts per SDG, differences between goals are within noise.
 
+### Prompt comparison: does the wording matter?
+
+Two more prompt variants were run on **the same 200 excerpts**, plus a panel (majority vote of the three prompts, no extra API calls):
+
+- **v3**: `judge/no_exp_no_desc_v3.txt` (baseline above)
+- **relevance**: `judge/no_exp_no_desc_relevance.txt`
+- **data verification**: `judge/no_exp_no_desc_data_verification.txt`
+
+Same model, settings and output format; only the prompt wording differs.
+
+| | v3 | relevance | data verification | panel (3 prompts) |
+|---|---|---|---|---|
+| Accuracy vs. human majority | 0.770 | 0.735 | **0.775** | 0.770 |
+| Cohen's kappa | 0.531 | 0.455 | **0.543** | 0.531 |
+| Agrees when humans accepted | 0.943 | **0.981** | 0.905 | 0.943 |
+| Agrees when humans rejected | 0.579 | 0.463 | **0.632** | 0.579 |
+| Excerpts called "relevant" (humans: 105) | 139 | 154 | 130 | 139 |
+| Accuracy on split human votes (n = 78) | 0.551 | 0.462 | 0.590 | 0.551 |
+| Cost for 200 excerpts | $0.13 | $0.19 | $0.17 | $0.49 |
+
+**Are the differences real?** A paired test (exact McNemar) only uses the excerpts where two prompts disagree:
+
+| Comparison | Excerpts that differ | Better / worse than v3 | p-value |
+|---|---|---|---|
+| data verification vs. v3 | 9 | 5 / 4 | 1.00 |
+| relevance vs. v3 | 15 | 4 / 11 | 0.12 |
+
+Neither difference is statistically significant with 200 excerpts.
+
+**What this shows**
+
+- **The prompts are perfectly nested.** On all 200 excerpts, whenever the strictest prompt (data verification) says "relevant", v3 does too, and whenever v3 does, the most lenient prompt (relevance) does too. There is not a single exception. The wording does not change *which* excerpts the model finds more relevant; it only moves the **acceptance threshold**. A stricter prompt catches more wrong labels (63% vs. 46%) at the cost of rejecting more correct ones (91% vs. 98% agreement on accepted excerpts), and Cohen's kappa barely moves.
+- **That is why the panel adds nothing.** With three nested judges, the majority vote is always the middle one, so the panel equals v3 on every excerpt while costing 3.7 times as much. A panel helps only when its members make *different* mistakes, for example different model families, not different wordings of the same model.
+- **Where the prompts disagree:** 14 of the 24 excerpts on which they differ are split human votes. The wording matters most exactly where humans themselves disagree.
+- **Implication:** to improve the judge, choose the threshold deliberately for the use case (strict for auditing, lenient for discovery) instead of searching for the "best" wording, ideally with a probability score per excerpt rather than a 0/1 answer. Selecting the best of several prompts on the same 200 excerpts would also overfit to this sample; a chosen prompt should be confirmed on fresh excerpts.
+
+Results for each variant are in `results/` (`*_relevance`, `*_data_verification`, `*_panel`).
+
 The sample is balanced by design (52% accepted by humans). OSDG as a whole has a higher share of accepted excerpts, so accuracy on a random sample would likely be higher, given how well the LLM agrees on accepted texts.
 
 ### Method
@@ -169,8 +207,10 @@ tests/                          test suite (fake OpenAI client)
 
 ## Next steps
 
-- Improve detection of wrong labels (currently 58%): test a stricter prompt and examples of rejected excerpts on the same 200-excerpt sample, so versions are directly comparable.
-- Compare set-ups from my research: a single judge, a panel of LLMs, and a multi-agent discussion.
+- Score each excerpt with a probability (token log-probabilities) instead of 0/1, report ROC-AUC, and choose the threshold per use case.
+- A real panel: judges from different model families (e.g. GPT, Claude, Gemini), whose errors are less correlated than different wordings of one model.
+- Confirm any chosen set-up on fresh excerpts not used for the comparison.
+- Compare against the share of humans who accepted each label, not only the majority.
 - Turn the unanimous excerpts into a fixed test set with a minimum accuracy, checked automatically before any prompt or model change.
 - Add a budget cap and API-key authentication before any public deployment, plus a Dockerfile.
 
