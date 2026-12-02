@@ -14,6 +14,8 @@ threshold on agreement (a later step) filters the training set only.
 Nothing in this module writes excerpt text anywhere.
 """
 
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 from sklearn.model_selection import StratifiedGroupKFold
@@ -35,7 +37,8 @@ def load_osdg(path):
     """Read the OSDG CSV. The separator is taken from the header line (tab in the Zenodo release)."""
     with open(path, encoding='utf-8-sig') as f:
         header = f.readline()
-    df = pd.read_csv(path, sep='\t' if '\t' in header else ',', encoding='utf-8-sig')
+    df = pd.read_csv(path, sep='\t' if '\t' in header else ',', encoding='utf-8-sig',
+                     dtype={'text_id': str, 'doi': str})
     missing = set(REQUIRED_COLUMNS) - set(df.columns)
     if missing:
         raise ValueError(f'OSDG file is missing columns: {sorted(missing)}')
@@ -158,6 +161,21 @@ def build_dataset(df, seed=SEED, n_folds=N_FOLDS):
     report = {'label_construction': label_report,
               'duplicates': {'all_rows': dup_all, 'accepted_rows': dup_kept}}
     return final, report
+
+
+def load_split(osdg_path, split, splits_dir='splits'):
+    """Rows of one split, in the order of splits/<split>_ids.csv, with the columns models and
+    evaluation need: text_id, doi, text, sdg, agreement, agreement_band."""
+    ids = pd.read_csv(Path(splits_dir) / f'{split}_ids.csv', dtype={'text_id': str})['text_id']
+    df = load_osdg(osdg_path).set_index('text_id')
+    missing = set(ids) - set(df.index)
+    if missing:
+        raise ValueError(f'{len(missing)} {split} ids not in {osdg_path}: is this the file the splits were built from?')
+    out = df.loc[ids].reset_index()
+    if (out['labels_positive'] <= out['labels_negative']).any():
+        raise ValueError(f'{split} split contains excerpts that were not accepted by the human majority')
+    out['agreement_band'] = out['agreement'].map(agreement_band)
+    return out[['text_id', 'doi', 'text', 'sdg', 'agreement', 'agreement_band']]
 
 
 def summarize(final):
