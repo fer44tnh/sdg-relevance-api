@@ -270,10 +270,14 @@ def evaluate(truth, preds, is_probability=True, n_boot=N_BOOT, seed=SEED):
 
 
 def write_metrics(model_name, truth, preds, is_probability=True, timing=None, size_mb=None, notes=None,
-                  n_boot=N_BOOT, seed=SEED, out_dir=RESULTS_DIR):
-    """Evaluate and write results/part2/metrics_<model>.json. Returns the metrics dict."""
+                  calibration_note=None, n_boot=N_BOOT, seed=SEED, out_dir=RESULTS_DIR):
+    """Evaluate and write results/part2/metrics_<model>.json. Returns the metrics dict.
+    calibration_note (e.g. 'approximate: ...') is attached to every calibration block."""
     metrics = {'model': model_name, **evaluate(truth, preds, is_probability, n_boot, seed),
                'timing': timing, 'model_size_mb': size_mb, 'notes': notes}
+    if calibration_note:
+        for block in [metrics['overall'], *metrics['by_agreement_band'].values()]:
+            block['calibration']['note'] = calibration_note
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / f'metrics_{model_name}.json').write_text(json.dumps(metrics, indent=2))

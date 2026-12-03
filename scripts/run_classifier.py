@@ -3,6 +3,7 @@
 Usage (from the repo root):
     python scripts/run_classifier.py --model tfidf
     python scripts/run_classifier.py --model embed [--encoder bge_small|minilm] [--thresholds T0 ...]
+    python scripts/run_classifier.py --model zeroshot [--encoder bge_small|minilm]
 
 Trains (where applicable) and evaluates the chosen model, and writes predictions and metrics to
 results/part2/ (IDs, labels, probabilities and metrics only, never excerpt text). Trained models go to
@@ -168,6 +169,84 @@ def run_embed(data, splits_dir, out_dir, n_boot, encoder_name, thresholds, timin
     print(f"total {summary['total_seconds']:.0f}s")
 
 
+def run_zeroshot(data, splits_dir, out_dir, n_boot, encoder_name, timing_n=1000):
+    """Model C: cosine similarity to the 15 UN goal statements, softmax with tau tuned on val (log-loss)."""
+    import numpy as np
+
+    from sdg_classifier.models import embeddings as emb
+    from sdg_classifier.models import zeroshot as zs
+
+    t_start = time.perf_counter()
+    val, test = (load_split(data, s, splits_dir) for s in ('val', 'test'))
+    encoder = emb.load_encoder(encoder_name)
+    X_val = emb.embed_cached(encoder_name, val['text_id'], val['text'], encoder=encoder)
+    X_test = emb.embed_cached(encoder_name, test['text_id'], test['text'], encoder=encoder)
+    descriptions = zs.load_descriptions()
+    D = zs.embed_descriptions(encoder, descriptions)
+
+    S_val, S_test = zs.similarity(X_val, D), zs.similarity(X_test, D)
+    tau, curve = zs.tune_tau(S_val, val['sdg'].to_numpy())
+    val_probs = zs.softmax(S_val, tau)
+    val_m = ev.compute_metrics(val['sdg'].to_numpy(), val_probs)
+    print(f"tau = {tau:.4f} (val log-loss {zs.log_loss(val['sdg'], val_probs):.4f}; uniform would be {np.log(15):.4f}) | "
+          f"val macro-F1 {val_m['macro_f1']:.4f}, top-3 {val_m['top3_accuracy']:.4f}")
+    print(f'cosine similarity on test: min {S_test.min():.3f}, median {np.median(S_test):.3f}, max {S_test.max():.3f}; '
+          f'median gap top1 - top2 {np.median(np.diff(np.sort(S_test, axis=1)[:, -2:], axis=1)):.4f}')
+
+    name = f'zeroshot_{encoder_name}'
+    preds = ev.load_predictions(ev.save_predictions(name, test['text_id'], zs.softmax(S_test, tau), out_dir))
+    path = zs.save_model(D, tau, encoder_name, zs.model_path(encoder_name))
+    rng = np.random.default_rng(ev.SEED)
+    timing_texts = test['text'].iloc[rng.choice(len(test), min(timing_n, len(test)), replace=False)].tolist()
+    timing = ev.time_inference(lambda x: zs.predict_proba_texts(x, encoder, D, tau), timing_texts)
+    timing['note'] = f'encode (batch {emb.BATCH_SIZE}) + similarity + softmax, {len(timing_texts)} random test texts, no cache'
+    size = {'encoder_mb': emb.encoder_size_mb(encoder_name), 'descriptions_and_tau_mb': ev.model_size_mb(path)}
+    size['total_mb'] = size['encoder_mb'] + size['descriptions_and_tau_mb']
+    notes = {
+        'training': 'none: no OSDG labels used; only tau (1 number) fitted on the validation set by log-loss',
+        'descriptions': 'UN goal statements (prompts/sdg_description.json, "<name>: <goal>"), so this tests the '
+                        "encoder's prior knowledge of the SDGs, not anything learned from the dataset",
+        'encoder': emb.ENCODERS[encoder_name], 'tau': tau, 'val_log_loss': zs.log_loss(val['sdg'], val_probs),
+        'scores': 'softmax(cosine similarity / tau): pseudo-probabilities; tau does not change the ranking, so '
+                  'macro-F1 / accuracy / top-3 do not depend on it', 'size_breakdown_mb': size}
+    m = ev.write_metrics(name, test, preds, is_probability=True, timing=timing, size_mb=size['total_mb'], notes=notes,
+                         calibration_note='approximate: pseudo-probabilities from a softmax over cosine similarities, '
+                                          'with one temperature fitted on val', n_boot=n_boot, out_dir=out_dir)
+    comps = {}
+    for other in ('tfidf_T0', f'embed_{encoder_name}_T0'):
+        other_path = Path(out_dir) / f'preds_{other}.csv'
+        if other_path.exists():
+            comps[other] = ev.write_comparison(name, other, test, preds, ev.load_predictions(other_path),
+                                               n_boot=n_boot, out_dir=out_dir)
+
+    summary = {'model': name, 'tau': tau, 'tau_curve_val_log_loss': curve, 'descriptions': descriptions,
+               'notes': notes, 'total_seconds': time.perf_counter() - t_start,
+               'val': {k: val_m[k] for k in ('macro_f1', 'accuracy', 'top3_accuracy')},
+               'test': {k: m['overall']['ci'][k] for k in ('macro_f1', 'accuracy', 'top3_accuracy')},
+               'test_ece_approximate': m['overall']['calibration']['ece'],
+               'test_by_band': {b: {k: d['ci'][k] for k in ('macro_f1', 'top3_accuracy')}
+                                for b, d in m['by_agreement_band'].items()},
+               'per_sdg_f1': {k: v['estimate'] for k, v in m['overall']['ci']['per_sdg_f1'].items()},
+               'paired_vs': {o: {'overall': c['overall'], **c['by_agreement_band']} for o, c in comps.items()}}
+    (Path(out_dir) / f'{name}_summary.json').write_text(json.dumps(summary, indent=2))
+
+    o = m['overall']
+    print(f"\ntest: macro-F1 {_ci(o['ci']['macro_f1'])}  accuracy {_ci(o['ci']['accuracy'])}  "
+          f"top-3 {_ci(o['ci']['top3_accuracy'])}  ECE (approx.) {o['calibration']['ece']:.4f}")
+    for b, d in m['by_agreement_band'].items():
+        print(f"  {b:<9} n={d['n']:>4}  macro-F1 {_ci(d['ci']['macro_f1'])}  top-3 {_ci(d['ci']['top3_accuracy'])}")
+    print('per-SDG F1: ' + '  '.join(f"{k}:{v['f1']:.3f}" for k, v in o['per_sdg'].items()))
+    cm = np.array(o['confusion_matrix']['matrix'])
+    print('predicted-label counts: ' + '  '.join(f'{k}:{n}' for k, n in zip(SDGS, cm.sum(axis=0))))
+    for other, c in comps.items():
+        for part, d in [('overall', c['overall']), *c['by_agreement_band'].items()]:
+            print(f"{name} - {other} [{part}]: macro-F1 {d['macro_f1']['estimate']:+.4f} "
+                  f"[{d['macro_f1']['ci_low']:+.4f}, {d['macro_f1']['ci_high']:+.4f}]  top-3 "
+                  f"{d['top3_accuracy']['estimate']:+.4f} [{d['top3_accuracy']['ci_low']:+.4f}, {d['top3_accuracy']['ci_high']:+.4f}]")
+    print(f"timing {timing['seconds_per_1000_texts']:.1f} s / 1000 texts; size {size['total_mb']:.1f} MB; "
+          f"total {summary['total_seconds']:.0f}s")
+
+
 def _ci(d):
     return f"{d['estimate']:.4f} [{d['ci_low']:.4f}, {d['ci_high']:.4f}]"
 
@@ -191,8 +270,8 @@ def print_summary(s):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('--model', required=True, choices=['tfidf', 'embed'])
-    ap.add_argument('--encoder', default='bge_small', choices=['bge_small', 'minilm'], help='--model embed only')
+    ap.add_argument('--model', required=True, choices=['tfidf', 'embed', 'zeroshot'])
+    ap.add_argument('--encoder', default='bge_small', choices=['bge_small', 'minilm'], help='--model embed / zeroshot')
     ap.add_argument('--thresholds', nargs='+', default=['T0'], choices=['T0', 'T1', 'T2', 'T3'],
                     help='--model embed only: training versions to fit (step 4 selected T0)')
     ap.add_argument('--data', default=str(DEFAULT_DATA))
@@ -204,6 +283,8 @@ def main():
         run_tfidf(args.data, args.splits_dir, args.out_dir, args.n_boot)
     elif args.model == 'embed':
         run_embed(args.data, args.splits_dir, args.out_dir, args.n_boot, args.encoder, args.thresholds)
+    elif args.model == 'zeroshot':
+        run_zeroshot(args.data, args.splits_dir, args.out_dir, args.n_boot, args.encoder)
 
 
 if __name__ == '__main__':
