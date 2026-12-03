@@ -284,6 +284,12 @@ def write_metrics(model_name, truth, preds, is_probability=True, timing=None, si
     return metrics
 
 
+def macro_f1_of(out_dir, model_name):
+    """Test macro-F1 point estimate from metrics_<model>.json, or None if that model has not been run."""
+    path = Path(out_dir) / f'metrics_{model_name}.json'
+    return json.loads(path.read_text())['overall']['macro_f1'] if path.exists() else None
+
+
 def write_comparison(name_a, name_b, truth, preds_a, preds_b, n_boot=N_BOOT, seed=SEED, out_dir=RESULTS_DIR):
     """Paired bootstrap A vs B on the same test set, overall and per agreement band
     -> results/part2/compare_<a>_vs_<b>.json."""

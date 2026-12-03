@@ -4,6 +4,7 @@ Usage (from the repo root):
     python scripts/run_classifier.py --model tfidf
     python scripts/run_classifier.py --model embed [--encoder bge_small|minilm] [--thresholds T0 ...]
     python scripts/run_classifier.py --model zeroshot [--encoder bge_small|minilm]
+    python scripts/run_classifier.py --model setfit [--n-per-sdg 8 16 ...] [--num-iterations 5]
 
 Trains (where applicable) and evaluates the chosen model, and writes predictions and metrics to
 results/part2/ (IDs, labels, probabilities and metrics only, never excerpt text). Trained models go to
@@ -247,6 +248,86 @@ def run_zeroshot(data, splits_dir, out_dir, n_boot, encoder_name, timing_n=1000)
           f"total {summary['total_seconds']:.0f}s")
 
 
+def run_setfit(data, splits_dir, out_dir, n_boot, encoder_name, n_grid, num_iterations):
+    """Model D: SetFit on N excerpts per SDG (from T0), for each N in n_grid. For context, the same N samples
+    also train a logistic regression on the FROZEN cached encoder vectors (model B's recipe, C tuned on val),
+    which shows what the fine-tuning itself adds. Appends to results/part2/setfit_learning_curve.csv."""
+    import numpy as np
+
+    from sdg_classifier.models import embeddings as emb
+    from sdg_classifier.models import setfit_model as sf
+
+    splits = {s: load_split(data, s, splits_dir) for s in ('train', 'val', 'test')}
+    train_all, val, test = splits['train'], splits['val'], splits['test']
+    X_train = emb.embed_cached(encoder_name, train_all['text_id'], train_all['text'])
+    X_val = emb.embed_cached(encoder_name, val['text_id'], val['text'])
+    X_test = emb.embed_cached(encoder_name, test['text_id'], test['text'])
+    pos = {t: i for i, t in enumerate(train_all['text_id'])}
+    others = {o: ev.load_predictions(Path(out_dir) / f'preds_{o}.csv')
+              for o in ('tfidf_T0', f'embed_{encoder_name}_T0') if (Path(out_dir) / f'preds_{o}.csv').exists()}
+
+    rows = []
+    for n in n_grid:
+        few = sf.sample_few_shot(train_all, n)
+        print(f'\nN={n}: {len(few)} training excerpts ({few["sdg"].value_counts().min()}-{few["sdg"].value_counts().max()} per SDG)',
+              flush=True)
+
+        # frozen-encoder baseline on the same sample (seconds)
+        idx = [pos[t] for t in few['text_id']]
+        best_C, clf, _ = emb.tune_C(X_train[idx], few['sdg'], X_val, val['sdg'])
+        frozen_name = f'frozenlr_{encoder_name}_N{n}'
+        frozen_preds = ev.load_predictions(ev.save_predictions(frozen_name, test['text_id'],
+                                                               emb.predict_proba_sdg(clf, X_test), out_dir))
+        mf = ev.write_metrics(frozen_name, test, frozen_preds, notes={'n_per_sdg': n, 'n_train': len(few), 'C': best_C,
+                              'what': 'logistic regression on frozen cached embeddings, same few-shot sample as SetFit',
+                              'caveat': f'C is tuned on the full labelled validation set ({len(val):,} excerpts), which '
+                                        'SetFit does not use: not strictly few-shot, and an advantage for this baseline'},
+                              n_boot=n_boot, out_dir=out_dir)
+
+        # SetFit
+        model = sf.build_model(encoder_name)
+        t0 = time.perf_counter()
+        sf.train(model, few['text'], few['sdg'], num_iterations=num_iterations)
+        train_s = time.perf_counter() - t0
+        path = sf.save(model, sf.model_dir(encoder_name, n))
+        name = f'setfit_{encoder_name}_N{n}'
+        t0 = time.perf_counter()
+        scores = sf.predict_proba_sdg(model, test['text'])
+        pred_s = time.perf_counter() - t0
+        timing = {'n_texts': len(test), 'seconds': pred_s, 'seconds_per_1000_texts': pred_s * 1000 / len(test),
+                  'note': 'encode with the fine-tuned body + head, full test set, no cache'}
+        preds = ev.load_predictions(ev.save_predictions(name, test['text_id'], scores, out_dir))
+        m = ev.write_metrics(name, test, preds, timing=timing, size_mb=ev.model_size_mb(path),
+                             notes={'n_per_sdg': n, 'n_train': len(few), 'num_iterations': num_iterations,
+                                    'batch_size': sf.BATCH_SIZE, 'num_epochs': sf.NUM_EPOCHS, 'seed': sf.SEED,
+                                    'train_seconds': train_s, 'base_encoder': emb.ENCODERS[encoder_name],
+                                    'sample': 'nested stratified sample of T0 (all accepted training excerpts)'},
+                             n_boot=n_boot, out_dir=out_dir)
+        for o, p in {frozen_name: frozen_preds, **others}.items():
+            ev.write_comparison(name, o, test, preds, p, n_boot=n_boot, out_dir=out_dir)
+
+        for method, mm, secs in (('setfit', m, train_s), ('frozen_encoder_lr', mf, None)):
+            ci = mm['overall']['ci']
+            rows.append({'method': method, 'n_per_sdg': n, 'n_train': len(few), 'train_seconds': secs,
+                         **{f'{k}{suf}': ci[k][key] for k in ('macro_f1', 'accuracy', 'top3_accuracy')
+                            for suf, key in (('', 'estimate'), ('_ci_low', 'ci_low'), ('_ci_high', 'ci_high'))},
+                         **{f'macro_f1_{b}': d['macro_f1'] for b, d in mm['by_agreement_band'].items()}})
+            print(f"  {method:<18} macro-F1 {_ci(ci['macro_f1'])}  top-3 {_ci(ci['top3_accuracy'])}"
+                  + (f'  (train {secs / 60:.1f} min, predict test {pred_s / 60:.1f} min)' if secs else ''), flush=True)
+
+    curve_path = Path(out_dir) / 'setfit_learning_curve.csv'
+    new = pd.DataFrame(rows)
+    if curve_path.exists():  # keep rows from earlier runs at other N
+        old = pd.read_csv(curve_path)
+        old = old[~old.set_index(['method', 'n_per_sdg']).index.isin(new.set_index(['method', 'n_per_sdg']).index)]
+        new = pd.concat([old, new])
+    new.sort_values(['method', 'n_per_sdg']).to_csv(curve_path, index=False)
+    from sdg_classifier.plots import plot_learning_curve
+    png = plot_learning_curve(curve_path, {o: ev.macro_f1_of(out_dir, o) for o in
+                              ('tfidf_T0', f'embed_{encoder_name}_T0', f'zeroshot_{encoder_name}')})
+    print(f'\nlearning curve -> {curve_path}, {png}')
+
+
 def _ci(d):
     return f"{d['estimate']:.4f} [{d['ci_low']:.4f}, {d['ci_high']:.4f}]"
 
@@ -270,8 +351,11 @@ def print_summary(s):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('--model', required=True, choices=['tfidf', 'embed', 'zeroshot'])
-    ap.add_argument('--encoder', default='bge_small', choices=['bge_small', 'minilm'], help='--model embed / zeroshot')
+    ap.add_argument('--model', required=True, choices=['tfidf', 'embed', 'zeroshot', 'setfit'])
+    ap.add_argument('--encoder', default='bge_small', choices=['bge_small', 'minilm'],
+                    help='--model embed / zeroshot / setfit')
+    ap.add_argument('--n-per-sdg', nargs='+', type=int, default=[16], help='--model setfit only')
+    ap.add_argument('--num-iterations', type=int, default=5, help='--model setfit only')
     ap.add_argument('--thresholds', nargs='+', default=['T0'], choices=['T0', 'T1', 'T2', 'T3'],
                     help='--model embed only: training versions to fit (step 4 selected T0)')
     ap.add_argument('--data', default=str(DEFAULT_DATA))
@@ -285,6 +369,9 @@ def main():
         run_embed(args.data, args.splits_dir, args.out_dir, args.n_boot, args.encoder, args.thresholds)
     elif args.model == 'zeroshot':
         run_zeroshot(args.data, args.splits_dir, args.out_dir, args.n_boot, args.encoder)
+    elif args.model == 'setfit':
+        run_setfit(args.data, args.splits_dir, args.out_dir, args.n_boot, args.encoder, args.n_per_sdg,
+                   args.num_iterations)
 
 
 if __name__ == '__main__':
