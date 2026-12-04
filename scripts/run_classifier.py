@@ -5,6 +5,7 @@ Usage (from the repo root):
     python scripts/run_classifier.py --model embed [--encoder bge_small|minilm] [--thresholds T0 ...]
     python scripts/run_classifier.py --model zeroshot [--encoder bge_small|minilm]
     python scripts/run_classifier.py --model setfit [--n-per-sdg 8 16 ...] [--num-iterations 5]
+    python scripts/run_classifier.py --model llm [--prepare-only] [--limit 10]     (needs Ollama running)
 
 Trains (where applicable) and evaluates the chosen model, and writes predictions and metrics to
 results/part2/ (IDs, labels, probabilities and metrics only, never excerpt text). Trained models go to
@@ -328,6 +329,68 @@ def run_setfit(data, splits_dir, out_dir, n_boot, encoder_name, n_grid, num_iter
     print(f'\nlearning curve -> {curve_path}, {png}')
 
 
+LLM_REFERENCE_MODELS = ['tfidf_T0', 'embed_bge_small_T0', 'zeroshot_bge_small', 'setfit_bge_small_N16']  # A, B, C, D
+
+
+def run_llm(data, splits_dir, out_dir, n_boot, model, limit, prepare_only):
+    """Model E: local LLM (Ollama) on the 300-excerpt subset. Always (re)scores models A-D on the same 300
+    first. Resumable: asks only for excerpts not yet in llm_raw.jsonl; evaluates once all are answered."""
+    from sdg_classifier.models import local_llm as llm
+
+    out = Path(out_dir)
+    subset = llm.load_or_create_subset(load_split(data, 'test', splits_dir), out / 'llm_subset_ids.csv')
+    n = len(subset)
+    print(f'subset: {n} test excerpts, {subset["sdg"].value_counts().min()}-{subset["sdg"].value_counts().max()} per SDG, '
+          f'{subset["doi"].nunique()} documents; bands ' + ', '.join(f'{b} {(subset["agreement_band"] == b).sum()}' for b in ev.BANDS))
+
+    refs = {}
+    for name in LLM_REFERENCE_MODELS:
+        preds = ev.load_predictions(out / f'preds_{name}.csv')
+        refs[name] = preds[preds['text_id'].isin(subset['text_id'])]
+        note = 'approximate: softmax over cosine similarities, one temperature fitted on val' if name.startswith('zeroshot') else None
+        m = ev.write_metrics(f'{name}_llm{n}', subset, refs[name], calibration_note=note, n_boot=n_boot, out_dir=out,
+                             notes=f'{name} scored on the {n} excerpts of llm_subset_ids.csv (balanced by SDG), for comparison with the LLM')
+        print(f"  {name:<22} macro-F1 {_ci(m['overall']['ci']['macro_f1'])}  accuracy {_ci(m['overall']['ci']['accuracy'])}  "
+              f"top-3 {_ci(m['overall']['ci']['top3_accuracy'])}")
+    if prepare_only:
+        return
+
+    client = llm.get_client()
+    raw_path = out / 'llm_raw.jsonl'
+    new = llm.run(subset, client, raw_path, model=model, limit=limit,
+                  progress=lambda i, k, r: print(f"  {i}/{k}  {r['seconds']:.1f}s  {r['status']}", flush=True))
+    records = [r for r in llm.load_raw(raw_path) if r['text_id'] in set(subset['text_id'])]
+    if new:
+        secs = [r['seconds'] for r in new]
+        print(f'{len(new)} new answers: first {secs[0]:.1f}s (includes loading the model), mean {sum(secs) / len(secs):.1f}s'
+              + (f', mean without the first {sum(secs[1:]) / len(secs[1:]):.1f}s, max {max(secs[1:]):.1f}s' if len(secs) > 1 else ''))
+    print(f'answered {len(records)}/{n}; {llm.status_counts(records)}')
+    if len(records) < n:
+        print('not complete: run again to continue (answered excerpts are skipped)')
+        return
+
+    by_id = {r['text_id']: r for r in records}
+    ordered = [by_id[t] for t in subset['text_id']]
+    scores = llm.rank_scores([r['parsed'] for r in ordered])
+    name = 'llm_' + model.replace(':', '_').replace('.', '_')
+    preds = ev.load_predictions(ev.save_predictions(name, subset['text_id'], scores, out))
+    total = sum(r['seconds'] for r in ordered)
+    timing = {'n_texts': n, 'seconds': total, 'seconds_per_1000_texts': total * 1000 / n, 'note': 'one Ollama call per excerpt, CPU'}
+    info = next((x for x in client.list()['models'] if x['model'] == model), None)
+    notes = {'model': model, 'digest': info['digest'] if info else None, 'options': llm.OPTIONS,
+             'prompt': 'prompts/multiclass/top3_v1.txt', 'run_key': llm.run_key(model), 'answers': llm.status_counts(records),
+             'scores': 'rank-based (1.0 / 0.5 / 0.33), not probabilities; invalid answers count as wrong for top-1 and top-3',
+             'subset': f'{n} test excerpts balanced by SDG (seed {llm.SEED}); not comparable with full-test macro-F1'}
+    m = ev.write_metrics(name, subset, preds, is_probability=False, timing=timing, notes=notes, n_boot=n_boot, out_dir=out,
+                         size_mb=info['size'] / 1024 ** 2 if info else None,
+                         calibration_note='not applicable: rank-based scores, no probabilities')
+    print(f"  {name:<22} macro-F1 {_ci(m['overall']['ci']['macro_f1'])}  accuracy {_ci(m['overall']['ci']['accuracy'])}  "
+          f"top-3 {_ci(m['overall']['ci']['top3_accuracy'])}")
+    for other, p in refs.items():
+        c = ev.write_comparison(name, f'{other}_llm{n}', subset, preds, p, n_boot=n_boot, out_dir=out)['overall']
+        print(f"  {name} - {other}: macro-F1 {_ci(c['macro_f1'])}  accuracy {_ci(c['accuracy'])}  top-3 {_ci(c['top3_accuracy'])}")
+
+
 def _ci(d):
     return f"{d['estimate']:.4f} [{d['ci_low']:.4f}, {d['ci_high']:.4f}]"
 
@@ -351,10 +414,14 @@ def print_summary(s):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('--model', required=True, choices=['tfidf', 'embed', 'zeroshot', 'setfit'])
+    ap.add_argument('--model', required=True, choices=['tfidf', 'embed', 'zeroshot', 'setfit', 'llm'])
     ap.add_argument('--encoder', default='bge_small', choices=['bge_small', 'minilm'],
                     help='--model embed / zeroshot / setfit')
     ap.add_argument('--n-per-sdg', nargs='+', type=int, default=[16], help='--model setfit only')
+    ap.add_argument('--llm-model', default='llama3.2:3b', help='--model llm only: Ollama model tag')
+    ap.add_argument('--limit', type=int, default=None, help='--model llm only: ask at most this many new excerpts (pilot: 10)')
+    ap.add_argument('--prepare-only', action='store_true',
+                    help='--model llm only: save the subset IDs and score models A-D on it, without calling the LLM')
     ap.add_argument('--num-iterations', type=int, default=5, help='--model setfit only')
     ap.add_argument('--thresholds', nargs='+', default=['T0'], choices=['T0', 'T1', 'T2', 'T3'],
                     help='--model embed only: training versions to fit (step 4 selected T0)')
@@ -372,6 +439,8 @@ def main():
     elif args.model == 'setfit':
         run_setfit(args.data, args.splits_dir, args.out_dir, args.n_boot, args.encoder, args.n_per_sdg,
                    args.num_iterations)
+    elif args.model == 'llm':
+        run_llm(args.data, args.splits_dir, args.out_dir, args.n_boot, args.llm_model, args.limit, args.prepare_only)
 
 
 if __name__ == '__main__':

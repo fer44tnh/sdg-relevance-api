@@ -80,25 +80,31 @@ def align(truth, preds):
 # ---------------------------------------------------------------- point metrics
 
 def predict_labels(scores):
-    """Top-1 SDG per row (ties -> lowest SDG number)."""
-    return np.argmax(np.asarray(scores), axis=1) + 1
+    """Top-1 SDG per row (ties -> lowest SDG number); 0 = no answer (a row with no positive score)."""
+    scores = np.asarray(scores)
+    return np.where(scores.max(axis=1) > 0, np.argmax(scores, axis=1) + 1, 0)
 
 
 def top_k_hits(y_true, scores, k=TOP_K):
-    """True where the true SDG is among the k highest scores (ties broken towards lower SDG numbers)."""
-    top = np.argsort(-np.asarray(scores), axis=1, kind='stable')[:, :k] + 1
-    return (top == np.asarray(y_true)[:, None]).any(axis=1)
+    """True where the true SDG is among the k highest scores (ties broken towards lower SDG numbers).
+    An SDG with score 0 was not proposed by the model, so it never counts as a hit."""
+    scores = np.asarray(scores)
+    order = np.argsort(-scores, axis=1, kind='stable')[:, :k]
+    proposed = np.take_along_axis(scores, order, axis=1) > 0
+    return ((order + 1 == np.asarray(y_true)[:, None]) & proposed).any(axis=1)
 
 
 def confusion(y_true, y_pred):
-    """15 x 15 counts; rows = true SDG, columns = predicted SDG."""
-    idx = (np.asarray(y_true) - 1) * N_CLASSES + (np.asarray(y_pred) - 1)
-    return np.bincount(idx, minlength=N_CLASSES ** 2).reshape(N_CLASSES, N_CLASSES)
+    """15 x 16 counts; rows = true SDG, columns = predicted SDG 1-15, then 'no answer' (y_pred = 0)."""
+    y_pred = np.asarray(y_pred)
+    col = np.where(y_pred > 0, y_pred - 1, N_CLASSES)
+    idx = (np.asarray(y_true) - 1) * (N_CLASSES + 1) + col
+    return np.bincount(idx, minlength=N_CLASSES * (N_CLASSES + 1)).reshape(N_CLASSES, N_CLASSES + 1)
 
 
 def per_class_prf(cm):
     tp = np.diag(cm).astype(float)
-    support, predicted = cm.sum(axis=1), cm.sum(axis=0)
+    support, predicted = cm.sum(axis=1), cm.sum(axis=0)[:N_CLASSES]  # 'no answer' counts in support only
     precision = np.divide(tp, predicted, out=np.zeros(N_CLASSES), where=predicted > 0)
     recall = np.divide(tp, support, out=np.zeros(N_CLASSES), where=support > 0)
     denom = precision + recall
@@ -117,7 +123,7 @@ def compute_metrics(y_true, scores):
     y_pred = predict_labels(scores)
     cm = confusion(y_true, y_pred)
     p, r, f1, support = per_class_prf(cm)
-    return {
+    result = {
         'n': int(len(y_true)),
         'macro_f1': macro_f1_from_cm(cm),
         'accuracy': float((y_pred == y_true).mean()),
@@ -125,8 +131,12 @@ def compute_metrics(y_true, scores):
         'n_sdgs_in_macro': int((support > 0).sum()),
         'per_sdg': {str(k): {'precision': float(p[i]), 'recall': float(r[i]), 'f1': float(f1[i]),
                              'support': int(support[i])} for i, k in enumerate(SDGS)},
-        'confusion_matrix': {'rows': 'true SDG 1-15', 'columns': 'predicted SDG 1-15', 'matrix': cm.tolist()},
+        'confusion_matrix': {'rows': 'true SDG 1-15', 'columns': 'predicted SDG 1-15', 'matrix': cm[:, :N_CLASSES].tolist()},
     }
+    if (y_pred == 0).any():
+        result['confusion_matrix']['no_answer'] = cm[:, N_CLASSES].tolist()
+        result['n_no_answer'] = int((y_pred == 0).sum())
+    return result
 
 
 # ---------------------------------------------------------------- cluster bootstrap

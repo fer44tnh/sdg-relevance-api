@@ -1,0 +1,98 @@
+{
+  "a": "llm_llama3_2_3b",
+  "b": "setfit_bge_small_N16_llm300",
+  "overall": {
+    "method": "paired cluster bootstrap over documents (doi), percentile 95% CI of A - B",
+    "n_boot": 1000,
+    "seed": 42,
+    "macro_f1": {
+      "estimate": -0.15161711487235818,
+      "ci_low": -0.22841444024702118,
+      "ci_high": -0.07776149695967294,
+      "share_resamples_a_better": 0.0
+    },
+    "accuracy": {
+      "estimate": -0.18000000000000005,
+      "ci_low": -0.25842419212305046,
+      "ci_high": -0.08994703220654773,
+      "share_resamples_a_better": 0.0
+    },
+    "top3_accuracy": {
+      "estimate": -0.10333333333333328,
+      "ci_low": -0.15363506771204566,
+      "ci_high": -0.05862317899322548,
+      "share_resamples_a_better": 0.0
+    }
+  },
+  "by_agreement_band": {
+    "unanimous": {
+      "method": "paired cluster bootstrap over documents (doi), percentile 95% CI of A - B",
+      "n_boot": 1000,
+      "seed": 42,
+      "macro_f1": {
+        "estimate": -0.09779154586118866,
+        "ci_low": -0.19537810462276092,
+        "ci_high": -0.022896836386887404,
+        "share_resamples_a_better": 0.003
+      },
+      "accuracy": {
+        "estimate": -0.15625,
+        "ci_low": -0.24409167996807662,
+        "ci_high": -0.05916338417700297,
+        "share_resamples_a_better": 0.0
+      },
+      "top3_accuracy": {
+        "estimate": -0.08124999999999993,
+        "ci_low": -0.14119544592030356,
+        "ci_high": -0.02647716521888711,
+        "share_resamples_a_better": 0.001
+      }
+    },
+    "clear": {
+      "method": "paired cluster bootstrap over documents (doi), percentile 95% CI of A - B",
+      "n_boot": 1000,
+      "seed": 42,
+      "macro_f1": {
+        "estimate": -0.28863584758321603,
+        "ci_low": -0.41098360939558426,
+        "ci_high": -0.14352457647690398,
+        "share_resamples_a_better": 0.0
+      },
+      "accuracy": {
+        "estimate": -0.2658227848101266,
+        "ci_low": -0.39189189189189183,
+        "ci_high": -0.1374408783783785,
+        "share_resamples_a_better": 0.0
+      },
+      "top3_accuracy": {
+        "estimate": -0.1392405063291139,
+        "ci_low": -0.24,
+        "ci_high": -0.0357142857142857,
+        "share_resamples_a_better": 0.003
+      }
+    },
+    "narrow": {
+      "method": "paired cluster bootstrap over documents (doi), percentile 95% CI of A - B",
+      "n_boot": 1000,
+      "seed": 42,
+      "macro_f1": {
+        "estimate": -0.1494238477571811,
+        "ci_low": -0.29743787705958763,
+        "ci_high": 0.009302450817156752,
+        "share_resamples_a_better": 0.035
+      },
+      "accuracy": {
+        "estimate": -0.13114754098360654,
+        "ci_low": -0.3220338983050848,
+        "ci_high": 0.05644472897994013,
+        "share_resamples_a_better": 0.069
+      },
+      "top3_accuracy": {
+        "estimate": -0.11475409836065575,
+        "ci_low": -0.2222701149425287,
+        "ci_high": -0.01538461538461533,
+        "share_resamples_a_better": 0.01
+      }
+    }
+  }
+}

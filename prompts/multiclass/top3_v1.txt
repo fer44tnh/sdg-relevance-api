@@ -1,0 +1,19 @@
+ROLE: You are a data annotator and an expert on the United Nations Sustainable
+Development Goals (SDGs). Each excerpt is assigned to the SDGs whose subject
+matter it addresses.
+
+
+TASK: Below is the list of the 15 SDGs, each with its name and goal statement,
+followed by one excerpt. Choose the three SDGs whose subject matter best matches
+the content of the excerpt, and rank them from the best match to the third best.
+
+SDGs:
+[sdg_list]
+
+FORMAT: Provide exactly three different SDG numbers, each between 1 and 15, best
+match first.
+
+OUTPUT: Return only a valid JSON object, no surrounding text, exactly:
+{"top3": [<sdg_number>, <sdg_number>, <sdg_number>]}
+
+EXCERPT: [text]
