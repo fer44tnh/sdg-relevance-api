@@ -1,10 +1,32 @@
-# SDG relevance API
+# SDG relevance API: LLMs and NLP models vs. human annotators
 
-A small API that uses an LLM as a judge: given a text excerpt and a UN Sustainable Development Goal (SDG), it decides whether the excerpt is relevant to that goal, and reports the token usage and cost of the decision.
+[![tests](https://github.com/fer44tnh/sdg-relevance-api/actions/workflows/tests.yml/badge.svg)](https://github.com/fer44tnh/sdg-relevance-api/actions/workflows/tests.yml)
 
-It comes from my PhD research on human vs. LLM annotation of sustainability texts. The task mirrors the one human volunteers performed for the [OSDG Community Dataset](https://doi.org/10.5281/zenodo.5550238): read an excerpt, look at the SDG it was assigned to, and say whether it fits. Because the LLM answers the same yes/no question as the humans, its decisions can be compared directly with theirs.
+**How well do LLMs and classical NLP models agree with human annotators when labelling sustainability texts against the UN Sustainable Development Goals (SDGs)?** This repository evaluates both on the [OSDG Community Dataset](https://doi.org/10.5281/zenodo.5550238) (32,120 excerpts labelled by volunteers) and serves the models through one FastAPI service.
 
-> **This repository is an example, not a hosted service.** Nothing runs online. To try it, you run it on your own machine with your own OpenAI key.
+It comes from my PhD research on human vs. LLM annotation of sustainability texts.
+
+- **Part 1: LLM as a judge** (`POST /classify`). GPT-4.1 answers the same yes/no question as the human volunteers: is this excerpt relevant to this SDG? Its answers are compared with the human majority, with token usage and cost reported for every call.
+- **Part 2: multi-class classifier** (`POST /predict`). Five free models, from TF-IDF to a local LLM, predict which of SDGs 1–15 an excerpt is about. All run on CPU and are compared on the same held-out documents.
+
+## Results at a glance
+
+| Question | Result |
+|---|---|
+| Does GPT-4.1 agree with the human majority? | **77%** accuracy (95% CI 71–82%), Cohen's kappa **0.53**, on 200 balanced excerpts |
+| ...where the humans were unanimous? | **97%** (n = 75). Where the humans were split: 55% (n = 78) |
+| Does the prompt wording matter? | It shifts the acceptance threshold, not the ranking: three prompts are perfectly nested on all 200 excerpts, and no difference is significant (exact McNemar) |
+| What does the LLM judge cost? | **$0.00066** per excerpt, about $21 for the whole dataset |
+| Best classifier for SDGs 1–15 | **TF-IDF + logistic regression**: macro-F1 **0.743** [0.697, 0.770] on 3,866 test excerpts, tied with bge-small embeddings + LR but about 200× faster |
+| Do the models do better where humans agree? | Yes, for every model: macro-F1 falls by 0.21–0.24 from unanimous to narrow human votes |
+
+Every interval is a 95% confidence interval; Part 2 intervals come from a bootstrap over documents, matching a document-level train/test split.
+
+**Built with:** Python, FastAPI, Pydantic, OpenAI API, scikit-learn, sentence-transformers, SetFit, Ollama (Llama 3.2 3B), pandas, matplotlib, pytest, GitHub Actions.
+
+**Contents:** [Part 1: LLM judge](#example) · [Evaluation against human annotators](#evaluation-against-human-annotators) · [Part 2: multi-class classifier](#part-2-multi-class-classifier) · [Run it locally](#run-it-locally) · [Tests](#tests) · [Project structure](#project-structure)
+
+> **This repository is an example, not a hosted service.** Nothing runs online. To try it, you run it on your own machine; `/classify` needs your own OpenAI key, `/predict` needs no key.
 
 ## Example
 
@@ -39,22 +61,25 @@ It comes from my PhD research on human vs. LLM annotation of sustainability text
 ## How it works
 
 ```
-caller (notebook, script, web page)
-   │  POST /classify {"text", "sdg"}
-   ▼
-sdg_api/api.py      FastAPI: validates input, maps errors to HTTP status codes
+caller (notebook, script, demo page at /)
+   │  POST /classify {"text", "sdg"}            POST /predict {"text"}
+   ▼                                            ▼
+sdg_api/api.py        FastAPI: validates input, maps errors to HTTP status codes
+   │                                            │
+   ▼                                            ▼
+sdg_api/judge.py      prompt, OpenAI call,      sdg_api/predictor.py   loads the trained
+                      {"label": 0|1}, cost                             classifier, top-3 SDGs
    │
    ▼
-sdg_api/judge.py    builds the prompt, calls OpenAI, parses {"label": 0|1}, computes cost
-   │
-   ▼
-sdg_api/prompts.py  fills the prompt template and splits it into system instructions / user input
+sdg_api/prompts.py    fills the prompt template and splits it into system instructions / user input
 ```
 
 | Endpoint | What it does | OpenAI call? |
 |---|---|---|
-| `GET /health` | Checks the server is up; returns model, prompt version and valid SDGs | No |
-| `POST /classify` | Judges one excerpt against one SDG | Yes, 1 (more only on retry) |
+| `GET /` | Demo page: paste a text, see the top-3 SDGs from `/predict` | No |
+| `GET /health` | Checks the server is up; returns the judge model and prompt version, valid SDGs, and whether the classifier is loaded | No |
+| `POST /classify` | Part 1: judges one excerpt against one SDG | Yes, 1 (more only on retry) |
+| `POST /predict` | Part 2: returns the 3 most probable SDGs with probabilities, the model version and the latency | No |
 
 **Errors**
 
@@ -62,6 +87,7 @@ sdg_api/prompts.py  fills the prompt template and splits it into system instruct
 |---|---|
 | 422 | SDG outside 1–15, or empty / blank text. Rejected before any OpenAI call. |
 | 502 | The model gave no valid `{"label": 0\|1}` after 3 attempts (the response includes the raw answer and the cost already spent), or OpenAI returned an error. |
+| 503 | `/predict` only: the classifier model file is missing or invalid (see "Run it locally"). `/classify` keeps working. |
 
 ## Evaluation against human annotators
 
@@ -161,7 +187,7 @@ Outputs in `results/`: the sample (text IDs and human votes), the LLM prediction
 
 ## Run it locally
 
-Requires Python 3.10+ and your own OpenAI API key.
+Requires Python 3.10+. `/classify` also needs your own OpenAI API key.
 
 ```bash
 git clone https://github.com/fer44tnh/sdg-relevance-api.git
@@ -172,7 +198,17 @@ cp .env.example .env        # then put your own key in .env (never committed)
 uvicorn sdg_api.api:app --reload
 ```
 
-Open http://127.0.0.1:8000/docs to try the endpoints in the browser, or see [`notebooks/demo.ipynb`](notebooks/demo.ipynb).
+Open http://127.0.0.1:8000/ for the demo page, http://127.0.0.1:8000/docs to try the endpoints in the browser, or see [`notebooks/demo.ipynb`](notebooks/demo.ipynb).
+
+**`/predict` needs a trained model.** Trained models are not committed (`models/` is git-ignored). Train model A once (TF-IDF + logistic regression, CPU only) with the OSDG CSV in `data/`:
+
+```bash
+pip install -r requirements-ml.txt   # see the comments in the file for the CPU build of PyTorch
+python scripts/prepare_data.py --data data/osdg-community-dataset-v21-09-30.csv
+python scripts/run_classifier.py --model tfidf     # writes models/tfidf_lr.joblib
+```
+
+Until then, `/predict` answers 503 and everything else works.
 
 From Python:
 
@@ -181,6 +217,10 @@ import requests
 r = requests.post("http://127.0.0.1:8000/classify",
                   json={"text": "Access to clean drinking water in rural villages", "sdg": 6})
 print(r.json()["decision"], r.json()["cost_usd"])
+
+r = requests.post("http://127.0.0.1:8000/predict",
+                  json={"text": "Access to clean drinking water in rural villages"})
+print(r.json()["top3"])
 ```
 
 ## Tests
@@ -189,23 +229,38 @@ print(r.json()["decision"], r.json()["cost_usd"])
 pytest -q
 ```
 
-26 tests cover valid and invalid input, retries, parsing, cost calculation, prompt building, and the evaluation script (sampling, resuming, budget cap, metrics), and that every prompt file renders. None of them calls OpenAI.
+155 tests, run on every push by GitHub Actions. They cover the API (valid and invalid input, retries, parsing, cost, the 503 path of `/predict`), prompt building, the judge evaluation script (sampling, resuming, budget cap, metrics), and the classifier code (labels and document-level split, metrics and bootstrap, each model, plots, report). None of them calls OpenAI or needs the dataset. Heavy models are replaced by small fakes in the tests, so CI installs only `requirements.txt`.
 
 ## Project structure
 
 ```
-sdg_api/
-  config.py     paths, model, SDG descriptions, OpenAI client (key read from .env)
-  prompts.py    prompt template filling and instructions/input split
-  judge.py      classify(): OpenAI call, retries, label parsing, cost
-  api.py        FastAPI app: /health and /classify
+sdg_api/                        the API
+  config.py                     paths, models, SDG descriptions, OpenAI client (key read from .env)
+  prompts.py                    prompt template filling and instructions/input split
+  judge.py                      Part 1: classify(): OpenAI call, retries, label parsing, cost
+  predictor.py                  Part 2: loads the trained classifier, top-3 SDGs
+  api.py                        FastAPI app: /, /health, /classify, /predict
+  static/index.html             demo page for /predict
+sdg_classifier/                 Part 2: data, models and evaluation
+  data.py                       labels from votes, agreement bands, document-level split
+  evaluate.py                   macro-F1, top-3, ECE, document-level bootstrap, paired comparisons
+  models/                       tfidf, embeddings, zeroshot, setfit_model, local_llm
+  plots.py, report.py           figures and result files
 prompts/
-  judge/                        prompt templates (v3, relevance, data verification)
+  judge/                        Part 1 prompt templates (v3, relevance, data verification)
+  multiclass/                   Part 2 prompt for the local LLM
   sdg_description.json          SDG names and goal statements (SDGs 1–15)
-notebooks/demo.ipynb            starts the API and calls it
-scripts/evaluate_judge.py       evaluation against the OSDG human labels
-results/                        evaluation outputs (no excerpt texts)
-tests/                          test suite (fake OpenAI client)
+scripts/
+  evaluate_judge.py             Part 1: evaluation against the OSDG human labels
+  prepare_data.py               Part 2: labels and train/validation/test split
+  run_classifier.py             Part 2: trains and scores one model
+  make_readme_figures.py        figures used in this README
+splits/                         excerpt IDs of the train / validation / test split
+notebooks/
+  demo.ipynb                    starts the API and calls it
+  part2_classifier.ipynb        full Part 2 analysis
+results/                        evaluation outputs (no excerpt texts); Part 2 in results/part2/
+tests/                          test suite (fake OpenAI client, no dataset needed)
 ```
 
 ## Part 2: multi-class classifier
@@ -403,12 +458,20 @@ References:
 
 ## Next steps
 
+Part 1 (LLM judge):
+
 - Score each excerpt with a probability (token log-probabilities) instead of 0/1, report ROC-AUC, and choose the threshold per use case.
 - A real panel: judges from different model families (e.g. GPT, Claude, Gemini), whose errors are less correlated than different wordings of one model.
 - Confirm any chosen set-up on fresh excerpts not used for the comparison.
 - Compare against the share of humans who accepted each label, not only the majority.
 - Turn the unanimous excerpts into a fixed test set with a minimum accuracy, checked automatically before any prompt or model change.
-- Add a budget cap and API-key authentication before any public deployment, plus a Dockerfile.
+- Add a budget cap and API-key authentication before any public deployment.
+
+Part 2 (classifier):
+
+- Fine-tune a full transformer (for example DeBERTa or ClimateBERT) on a GPU and compare it with model A.
+- Run SetFit at more sizes and seeds.
+- Packaging and MLOps: Dockerfile, experiment tracking and model versioning.
 
 ## Author
 
