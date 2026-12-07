@@ -22,9 +22,9 @@ It comes from my PhD research on human vs. LLM annotation of sustainability text
 
 Every interval is a 95% confidence interval; Part 2 intervals come from a bootstrap over documents, matching a document-level train/test split.
 
-**Built with:** Python, FastAPI, Pydantic, OpenAI API, scikit-learn, sentence-transformers, SetFit, Ollama (Llama 3.2 3B), pandas, matplotlib, pytest, GitHub Actions.
+**Built with:** Python, FastAPI, Pydantic, OpenAI API, scikit-learn, sentence-transformers, SetFit, Ollama (Llama 3.2 3B), pandas, matplotlib, MLflow (tracking and model registry), Docker, pytest, GitHub Actions.
 
-**Contents:** [Part 1: LLM judge](#example) · [Evaluation against human annotators](#evaluation-against-human-annotators) · [Part 2: multi-class classifier](#part-2-multi-class-classifier) · [Run it locally](#run-it-locally) · [Tests](#tests) · [Project structure](#project-structure)
+**Contents:** [Part 1: LLM judge](#example) · [Evaluation against human annotators](#evaluation-against-human-annotators) · [Part 2: multi-class classifier](#part-2-multi-class-classifier) · [Docker and MLflow](#packaging-experiment-tracking-and-model-versioning) · [Run it locally](#run-it-locally) · [Tests](#tests) · [Project structure](#project-structure)
 
 > **This repository is an example, not a hosted service.** Nothing runs online. To try it, you run it on your own machine; `/classify` needs your own OpenAI key, `/predict` needs no key.
 
@@ -229,7 +229,7 @@ print(r.json()["top3"])
 pytest -q
 ```
 
-155 tests, run on every push by GitHub Actions. They cover the API (valid and invalid input, retries, parsing, cost, the 503 path of `/predict`), prompt building, the judge evaluation script (sampling, resuming, budget cap, metrics), and the classifier code (labels and document-level split, metrics and bootstrap, each model, plots, report). None of them calls OpenAI or needs the dataset. Heavy models are replaced by small fakes in the tests, so CI installs only `requirements.txt`.
+161 tests, run on every push by GitHub Actions. They cover the API (valid and invalid input, retries, parsing, cost, the 503 path of `/predict`), prompt building, the judge evaluation script (sampling, resuming, budget cap, metrics), the classifier code (labels and document-level split, metrics and bootstrap, each model, plots, report), and MLflow tracking and model versioning. None of them calls OpenAI or needs the dataset. Heavy models are replaced by small fakes in the tests, so CI installs only `requirements.txt`.
 
 ## Project structure
 
@@ -241,6 +241,7 @@ sdg_api/                        the API
   predictor.py                  Part 2: loads the trained classifier, top-3 SDGs
   api.py                        FastAPI app: /, /health, /classify, /predict
   static/index.html             demo page for /predict
+mlops/                          MLflow: tracking.py (results -> runs), registry.py (versions, aliases, loading)
 sdg_classifier/                 Part 2: data, models and evaluation
   data.py                       labels from votes, agreement bands, document-level split
   evaluate.py                   macro-F1, top-3, ECE, document-level bootstrap, paired comparisons
@@ -255,6 +256,9 @@ scripts/
   prepare_data.py               Part 2: labels and train/validation/test split
   run_classifier.py             Part 2: trains and scores one model
   make_readme_figures.py        figures used in this README
+  log_results_to_mlflow.py      logs every result file as an MLflow run
+  model_registry.py             register / promote / list model versions
+Dockerfile, docker-compose.yml  API image; API + MLflow server
 splits/                         excerpt IDs of the train / validation / test split
 notebooks/
   demo.ipynb                    starts the API and calls it
@@ -456,6 +460,50 @@ References:
 - Cadeddu, A., et al. (2025). A comparative study of task adaptation techniques of large language models for identifying Sustainable Development Goals. *IEEE Access*, 13, 175271–175291. https://doi.org/10.1109/ACCESS.2025.3618017
 - Bergeron, L., François, J., State, R., & Hilger, J. (2025). Leveraging large language models to build computationally efficient models for sustainable finance investment decision support (LëtzSDG). *IEEE BigData 2025*. https://doi.org/10.1109/BigData66926.2025.11402269
 
+## Packaging, experiment tracking and model versioning
+
+The API ships as a Docker image, every evaluation run is tracked in **MLflow**, and `/predict` serves a model version from the **MLflow Model Registry**, so a new model can be promoted or rolled back without touching the code.
+
+```
+                 docker compose up
+ ┌────────────────────────────┐        ┌───────────────────────────────────┐
+ │ api (FastAPI, port 8000)   │ ─────▶ │ mlflow (tracking server, 5000)    │
+ │ /classify  /predict        │  loads │  experiments: part1-llm-judge,    │
+ │ serves                     │        │               part2-sdg-classifier│
+ │ sdg-classifier@production  │        │  registry:    sdg-classifier v1,  │
+ └────────────────────────────┘        │               v2, ... + aliases   │
+                                       └───────────────────────────────────┘
+```
+
+**Run it**
+
+```bash
+docker compose up -d                        # API: http://127.0.0.1:8000   MLflow UI: http://127.0.0.1:5000
+pip install -r requirements-mlops.txt
+export MLFLOW_TRACKING_URI=http://127.0.0.1:5000
+
+python scripts/log_results_to_mlflow.py     # every result in results/ becomes an MLflow run
+python scripts/model_registry.py register models/tfidf_lr.joblib \
+    --metrics results/part2/metrics_tfidf_T0.json --promote
+docker compose restart api                  # /predict now serves sdg-classifier@production
+```
+
+The API image alone also works: `docker build -t sdg-relevance-api .` then `docker run -p 8000:8000 --env-file .env -v "$PWD/models:/app/models:ro" sdg-relevance-api`.
+
+**Experiment tracking.** `scripts/log_results_to_mlflow.py` turns each result file into one MLflow run, without re-running any model or API call: 4 runs for the Part 1 prompt variants (model snapshot, prompt file, accuracy, kappa, recall on accepted and rejected excerpts, cost) and 13 for Part 2 (models A–E, the T0–T3 training-threshold versions and the 300-excerpt subset scores: macro-F1 with its 95% CI bounds, accuracy, top-3, ECE, macro-F1 by agreement band, speed, size, hyperparameters). The metrics JSON and the predictions are attached to each run. Re-running the script skips files already logged. The UI then compares runs side by side, which the JSON files alone do not.
+
+**Model versioning.** `scripts/model_registry.py` registers a trained model as a new version of `sdg-classifier`, with its test metrics, and moves the `production` alias:
+
+| Task | Command |
+|---|---|
+| Register a new version and serve it | `python scripts/model_registry.py register models/tfidf_lr.joblib --metrics <metrics.json> --promote`, then restart the API |
+| See versions and aliases | `python scripts/model_registry.py list` |
+| Roll back to version 1 | `python scripts/model_registry.py promote 1`, then restart the API |
+
+When `SDG_CLASSIFIER_MODEL_URI=models:/sdg-classifier@production` is set (as in `docker-compose.yml`), the API resolves the alias at startup and reports the version it loaded in `/health` and in every `/predict` answer (`"model_version": "sdg-classifier/v3"`), so each prediction can be traced to one registered model. Without the variable, the API reads `models/tfidf_lr.joblib` as before. Models are stored in MLflow 3's scikit-learn format (skops), not as pickles.
+
+**Tested:** the tracking and registry tests (`tests/test_mlops.py`) run in CI against a throw-away SQLite store: idempotent logging of the committed results, register, promote, roll back, and the API serving the registry version.
+
 ## Next steps
 
 Part 1 (LLM judge):
@@ -471,7 +519,8 @@ Part 2 (classifier):
 
 - Fine-tune a full transformer (for example DeBERTa or ClimateBERT) on a GPU and compare it with model A.
 - Run SetFit at more sizes and seeds.
-- Packaging and MLOps: Dockerfile, experiment tracking and model versioning.
+- Deploy the classifier endpoint to a cloud service, with request logging and a drift report.
+- A retraining pipeline that promotes a new model version only if validation macro-F1 does not drop.
 
 ## Author
 

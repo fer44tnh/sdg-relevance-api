@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field
 
 from . import config, judge
 from .config import MODEL, PROMPT_FILE, VALID_SDGS
-from .predictor import ModelUnavailable, load_predictor, truncate
+from .predictor import ModelUnavailable, load_predictor, load_predictor_from_registry, truncate
 
 log = logging.getLogger(__name__)
 STATIC_DIR = Path(__file__).resolve().parent / 'static'
@@ -62,7 +62,8 @@ class SDGScore(BaseModel):
 class PredictResponse(BaseModel):
     top3: list[SDGScore] = Field(..., description='The 3 most probable SDGs, highest first')
     model: str
-    model_version: str = Field(..., description='sha256 prefix of the model file')
+    model_version: str = Field(..., description='sha256 prefix of the model file, or the MLflow '
+                               'registry version (e.g. sdg-classifier/v3)')
     latency_ms: float = Field(..., description='Server-side time to truncate and predict (network not included)')
     warning: Optional[str] = Field(None, description='Set when the text was truncated')
 
@@ -70,7 +71,11 @@ class PredictResponse(BaseModel):
 def load_classifier(app):
     """Load the /predict model once. On failure, keep the reason; /predict then answers 503."""
     try:
-        app.state.predictor, app.state.predictor_error = load_predictor(config.CLASSIFIER_MODEL_PATH), None
+        if config.CLASSIFIER_MODEL_URI:
+            predictor = load_predictor_from_registry(config.CLASSIFIER_MODEL_URI)
+        else:
+            predictor = load_predictor(config.CLASSIFIER_MODEL_PATH)
+        app.state.predictor, app.state.predictor_error = predictor, None
     except ModelUnavailable as exc:
         app.state.predictor, app.state.predictor_error = None, str(exc)
         log.warning('/predict disabled: %s', exc)
