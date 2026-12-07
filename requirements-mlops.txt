@@ -1,0 +1,4 @@
+# Experiment tracking and model versioning (MLflow). Optional: the API and Parts 1-2 run without it.
+#   pip install -r requirements.txt -r requirements-mlops.txt
+# Tested with MLflow 3.18.0.
+mlflow>=3.0

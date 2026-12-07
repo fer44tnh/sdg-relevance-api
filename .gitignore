@@ -30,3 +30,8 @@ venv/
 Thumbs.db
 .vscode/
 .idea/
+
+# MLflow: the tracking store is rebuilt from results/ by scripts/log_results_to_mlflow.py
+mlflow.db
+mlruns/
+mlartifacts/

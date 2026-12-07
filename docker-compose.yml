@@ -1,0 +1,43 @@
+# API + MLflow tracking server.
+#
+#   docker compose up -d                       # API on http://127.0.0.1:8000, MLflow UI on http://127.0.0.1:5000
+#   export MLFLOW_TRACKING_URI=http://127.0.0.1:5000
+#   python scripts/log_results_to_mlflow.py    # every result in results/ as MLflow runs (no model is re-run)
+#   python scripts/model_registry.py register models/tfidf_lr.joblib \
+#       --metrics results/part2/metrics_tfidf_T0.json --promote
+#   docker compose restart api                 # /predict now serves sdg-classifier@production
+#
+# The scripts run on your machine (pip install -r requirements-mlops.txt). The MLflow server stores runs and
+# models in the mlflow-data volume, so they survive restarts.
+services:
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:v3.18.0
+    command: >
+      mlflow server --host 0.0.0.0 --port 5000
+      --backend-store-uri sqlite:////mlflow/mlflow.db
+      --artifacts-destination /mlflow/artifacts
+      --allowed-hosts mlflow,mlflow:5000,localhost,localhost:5000,127.0.0.1,127.0.0.1:5000
+    ports:
+      - "127.0.0.1:5000:5000"
+    volumes:
+      - mlflow-data:/mlflow
+
+  api:
+    build: .
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+      # Serve the registry version with the 'production' alias. Set it to an empty value to use
+      # models/tfidf_lr.joblib (mounted below) instead.
+      SDG_CLASSIFIER_MODEL_URI: ${SDG_CLASSIFIER_MODEL_URI-models:/sdg-classifier@production}
+    env_file:
+      - path: .env          # OPENAI_API_KEY for /classify; optional
+        required: false
+    volumes:
+      - ./models:/app/models:ro
+    depends_on:
+      - mlflow
+
+volumes:
+  mlflow-data:

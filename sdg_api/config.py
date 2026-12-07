@@ -29,6 +29,11 @@ VALID_SDGS = sorted(int(k) for k in SDG_DESCRIPTIONS)
 # environment variable. Only point it at files you trust: joblib files are pickles and run code on load.
 CLASSIFIER_MODEL_PATH = Path(os.environ.get('SDG_CLASSIFIER_MODEL_PATH') or REPO_ROOT / 'models' / 'tfidf_lr.joblib')
 
+# Optional: serve a version from the MLflow Model Registry instead of the file above, e.g.
+# SDG_CLASSIFIER_MODEL_URI=models:/sdg-classifier@production (with MLFLOW_TRACKING_URI pointing at the server).
+# When set, it takes precedence over SDG_CLASSIFIER_MODEL_PATH. See mlops/registry.py.
+CLASSIFIER_MODEL_URI = os.environ.get('SDG_CLASSIFIER_MODEL_URI') or None
+
 # Longer texts are cut to this many characters and the response carries a warning.
 # For scale: OSDG excerpts, which the model was trained on, are 301-1,297 characters.
 MAX_PREDICT_CHARS = 5000
