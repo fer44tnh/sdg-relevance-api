@@ -1,0 +1,19 @@
+{
+  "note": "Machine all Part 2 timings were measured on. CPU only. Hardware checked in Step 1 and again on 2026-12-07; software versions as installed on 2026-12-07.",
+  "machine": "virtual machine (Windows 10 Enterprise for Virtual Desktops, build 19045)",
+  "cpu": "Intel Xeon Platinum 8370C @ 2.80 GHz",
+  "cpu_cores": 2,
+  "cpu_logical_processors": 4,
+  "ram_gb": 16,
+  "gpu": "none (display adapters: Microsoft Hyper-V Video, Microsoft Remote Display Adapter)",
+  "torch_cuda_available": false,
+  "torch_num_threads": 2,
+  "software": {
+    "python": "3.11.15",
+    "scikit-learn": "1.9.0",
+    "torch": "2.13.0+cpu",
+    "sentence-transformers": "5.6.0",
+    "setfit": "1.2.0",
+    "ollama": "0.40.19"
+  }
+}

@@ -106,7 +106,7 @@ def _title(ax, text):
 def plot_f1_vs_time(panels):
     """Macro-F1 (95% CI) against seconds per 1,000 texts (log x), one labelled point per model.
     panels: [(title, main_table DataFrame)]. Models without a timing are left out."""
-    fig, axes = _figure(5.2 * len(panels), 4.6, 1, len(panels), sharey=True)
+    fig, axes = _figure(6.4 * len(panels), 4.6, 1, len(panels), sharey=True)   # wide enough that labels clear the 1,000 s points
     for ax, (title, df) in zip(axes[0], panels):
         d = df[df['sec_per_1000'].notna()]
         err = [d['macro_f1'] - d['macro_f1_lo'], d['macro_f1_hi'] - d['macro_f1']]
