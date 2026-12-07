@@ -7,6 +7,14 @@ keys_openai/
 # Data: the OSDG file stays local (download it from Zenodo)
 data/
 
+# Part 2: trained models, caches and embeddings stay local
+# /models/ is anchored to the repo root so the code package sdg_classifier/models/ is NOT ignored
+/models/
+cache/
+*.joblib
+*.npy
+.ollama/
+
 # Python
 __pycache__/
 *.pyc

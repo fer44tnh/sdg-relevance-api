@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SDG classifier: top 3</title>
+<style>
+  :root { color-scheme: light; --ink: #191919; --ink-2: #666666; --grid: #e7e7e7; --axis: #c2c2c2;
+          --bar: #257de0; --warn-bg: #fff4e5; --err: #b3261e; }
+  body { font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink);
+         max-width: 760px; margin: 2rem auto; padding: 0 1rem; }
+  h1 { font-size: 1.3rem; margin: 0 0 .25rem; }
+  p.sub { color: var(--ink-2); margin: 0 0 1rem; }
+  textarea { width: 100%; box-sizing: border-box; min-height: 9rem; font: inherit; padding: .6rem;
+             border: 1px solid var(--axis); border-radius: 6px; resize: vertical; }
+  .row { display: flex; gap: .75rem; align-items: center; margin: .5rem 0 1.25rem; }
+  button { font: inherit; padding: .45rem 1.1rem; border: 0; border-radius: 6px; background: var(--ink);
+           color: #fff; cursor: pointer; }
+  button:disabled { opacity: .5; cursor: default; }
+  .count { color: var(--ink-2); font-size: .85rem; }
+  .bars { display: grid; grid-template-columns: minmax(9rem, 16rem) 1fr 3.5rem; gap: .55rem .75rem;
+          align-items: center; }
+  .label { text-align: right; }
+  .label b { font-variant-numeric: tabular-nums; }
+  .track { position: relative; height: 16px; border-left: 1px solid var(--axis);
+           background: repeating-linear-gradient(to right, transparent 0 calc(25% - 1px), var(--grid) calc(25% - 1px) 25%); }
+  .fill { height: 100%; background: var(--bar); border-radius: 0 4px 4px 0; min-width: 1px; }
+  .value { font-variant-numeric: tabular-nums; }
+  .scale { display: flex; justify-content: space-between; color: var(--ink-2); font-size: .75rem; }
+  .meta { color: var(--ink-2); font-size: .85rem; margin-top: 1rem; }
+  .warning { background: var(--warn-bg); padding: .5rem .75rem; border-radius: 6px; margin-bottom: 1rem; }
+  .error { color: var(--err); }
+  .note { color: var(--ink-2); font-size: .8rem; margin-top: 2rem; border-top: 1px solid var(--grid); padding-top: .75rem; }
+</style>
+</head>
+<body>
+<h1>Which SDGs is this text about?</h1>
+<p class="sub">Top 3 of the 15 SDGs (1&ndash;15) from the local TF-IDF + logistic-regression classifier (model A). No API cost.</p>
+
+<label for="text" class="count">Text</label>
+<textarea id="text" placeholder="Paste a paragraph, e.g. a report excerpt (Ctrl+Enter to classify)"></textarea>
+<div class="row">
+  <button id="go">Classify</button>
+  <span id="count" class="count">0 characters</span>
+</div>
+
+<section id="out" aria-live="polite"></section>
+
+<p class="note">Bars are probabilities on a fixed 0&ndash;100% scale, so lengths can be compared across texts.
+On the OSDG test set these probabilities were under-confident: the top choice was right more often than
+its probability suggests (ECE 0.187). The model was trained on excerpts of 301&ndash;1,297 characters.</p>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls;
+                                 if (text !== undefined) e.textContent = text; return e; };
+const pct = (p) => (100 * p).toFixed(1) + '%';
+
+$('text').addEventListener('input', () => { $('count').textContent = $('text').value.length.toLocaleString() + ' characters'; });
+$('text').addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) classify(); });
+$('go').addEventListener('click', classify);
+
+function errorText(status, body) {
+  const d = body && body.detail;
+  if (Array.isArray(d)) return d.map((x) => x.msg).join('; ');          // FastAPI validation errors (422)
+  if (d && typeof d === 'object') return d.error + (d.reason ? ' Reason: ' + d.reason : '');
+  return d || ('HTTP ' + status);
+}
+
+async function classify() {
+  const out = $('out');
+  out.replaceChildren(el('p', 'count', 'Classifying…'));
+  $('go').disabled = true;
+  try {
+    const res = await fetch('/predict', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                          body: JSON.stringify({ text: $('text').value }) });
+    const body = await res.json().catch(() => null);
+    if (!res.ok) { out.replaceChildren(el('p', 'error', errorText(res.status, body))); return; }
+    render(body);
+  } catch (err) {
+    out.replaceChildren(el('p', 'error', 'Request failed: ' + err));
+  } finally {
+    $('go').disabled = false;
+  }
+}
+
+function render(r) {
+  const out = $('out');
+  out.replaceChildren();
+  if (r.warning) out.append(el('div', 'warning', '⚠ ' + r.warning));
+  const grid = el('div', 'bars');
+  grid.setAttribute('role', 'table');
+  for (const s of r.top3) {
+    const label = el('div', 'label');
+    label.append(el('b', null, 'SDG ' + s.sdg), document.createTextNode(' ' + s.name));
+    const track = el('div', 'track');
+    const fill = el('div', 'fill');
+    fill.style.width = (100 * s.probability) + '%';
+    track.title = 'SDG ' + s.sdg + ' ' + s.name + ': ' + pct(s.probability);
+    track.append(fill);
+    grid.append(label, track, el('div', 'value', pct(s.probability)));
+  }
+  const scale = el('div', 'scale');
+  ['0%', '25%', '50%', '75%', '100%'].forEach((t) => scale.append(el('span', null, t)));
+  grid.append(el('div'), scale, el('div'));
+  out.append(grid, el('div', 'meta', 'Model ' + r.model + ' (' + r.model_version + ') · '
+                                      + r.latency_ms.toFixed(1) + ' ms on the server'));
+}
+</script>
+</body>
+</html>

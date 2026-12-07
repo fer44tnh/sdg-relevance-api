@@ -1,10 +1,32 @@
-# SDG relevance API
+# SDG relevance API: LLMs and NLP models vs. human annotators
 
-A small API that uses an LLM as a judge: given a text excerpt and a UN Sustainable Development Goal (SDG), it decides whether the excerpt is relevant to that goal, and reports the token usage and cost of the decision.
+[![tests](https://github.com/fer44tnh/sdg-relevance-api/actions/workflows/tests.yml/badge.svg)](https://github.com/fer44tnh/sdg-relevance-api/actions/workflows/tests.yml)
 
-It comes from my PhD research on human vs. LLM annotation of sustainability texts. The task mirrors the one human volunteers performed for the [OSDG Community Dataset](https://doi.org/10.5281/zenodo.5550238): read an excerpt, look at the SDG it was assigned to, and say whether it fits. Because the LLM answers the same yes/no question as the humans, its decisions can be compared directly with theirs.
+**How well do LLMs and classical NLP models agree with human annotators when labelling sustainability texts against the UN Sustainable Development Goals (SDGs)?** This repository evaluates both on the [OSDG Community Dataset](https://doi.org/10.5281/zenodo.5550238) (32,120 excerpts labelled by volunteers) and serves the models through one FastAPI service.
 
-> **This repository is an example, not a hosted service.** Nothing runs online. To try it, you run it on your own machine with your own OpenAI key.
+It comes from my PhD research on human vs. LLM annotation of sustainability texts.
+
+- **Part 1: LLM as a judge** (`POST /classify`). GPT-4.1 answers the same yes/no question as the human volunteers: is this excerpt relevant to this SDG? Its answers are compared with the human majority, with token usage and cost reported for every call.
+- **Part 2: multi-class classifier** (`POST /predict`). Five free models, from TF-IDF to a local LLM, predict which of SDGs 1–15 an excerpt is about. All run on CPU and are compared on the same held-out documents.
+
+## Results at a glance
+
+| Question | Result |
+|---|---|
+| Does GPT-4.1 agree with the human majority? | **77%** accuracy (95% CI 71–82%), Cohen's kappa **0.53**, on 200 balanced excerpts |
+| ...where the humans were unanimous? | **97%** (n = 75). Where the humans were split: 55% (n = 78) |
+| Does the prompt wording matter? | It shifts the acceptance threshold, not the ranking: three prompts are perfectly nested on all 200 excerpts, and no difference is significant (exact McNemar) |
+| What does the LLM judge cost? | **$0.00066** per excerpt, about $21 for the whole dataset |
+| Best classifier for SDGs 1–15 | **TF-IDF + logistic regression**: macro-F1 **0.743** [0.697, 0.770] on 3,866 test excerpts, tied with bge-small embeddings + LR but about 200× faster |
+| Do the models do better where humans agree? | Yes, for every model: macro-F1 falls by 0.21–0.24 from unanimous to narrow human votes |
+
+Every interval is a 95% confidence interval; Part 2 intervals come from a bootstrap over documents, matching a document-level train/test split.
+
+**Built with:** Python, FastAPI, Pydantic, OpenAI API, scikit-learn, sentence-transformers, SetFit, Ollama (Llama 3.2 3B), pandas, matplotlib, pytest, GitHub Actions.
+
+**Contents:** [Part 1: LLM judge](#example) · [Evaluation against human annotators](#evaluation-against-human-annotators) · [Part 2: multi-class classifier](#part-2-multi-class-classifier) · [Run it locally](#run-it-locally) · [Tests](#tests) · [Project structure](#project-structure)
+
+> **This repository is an example, not a hosted service.** Nothing runs online. To try it, you run it on your own machine; `/classify` needs your own OpenAI key, `/predict` needs no key.
 
 ## Example
 
@@ -39,22 +61,25 @@ It comes from my PhD research on human vs. LLM annotation of sustainability text
 ## How it works
 
 ```
-caller (notebook, script, web page)
-   │  POST /classify {"text", "sdg"}
-   ▼
-sdg_api/api.py      FastAPI: validates input, maps errors to HTTP status codes
+caller (notebook, script, demo page at /)
+   │  POST /classify {"text", "sdg"}            POST /predict {"text"}
+   ▼                                            ▼
+sdg_api/api.py        FastAPI: validates input, maps errors to HTTP status codes
+   │                                            │
+   ▼                                            ▼
+sdg_api/judge.py      prompt, OpenAI call,      sdg_api/predictor.py   loads the trained
+                      {"label": 0|1}, cost                             classifier, top-3 SDGs
    │
    ▼
-sdg_api/judge.py    builds the prompt, calls OpenAI, parses {"label": 0|1}, computes cost
-   │
-   ▼
-sdg_api/prompts.py  fills the prompt template and splits it into system instructions / user input
+sdg_api/prompts.py    fills the prompt template and splits it into system instructions / user input
 ```
 
 | Endpoint | What it does | OpenAI call? |
 |---|---|---|
-| `GET /health` | Checks the server is up; returns model, prompt version and valid SDGs | No |
-| `POST /classify` | Judges one excerpt against one SDG | Yes, 1 (more only on retry) |
+| `GET /` | Demo page: paste a text, see the top-3 SDGs from `/predict` | No |
+| `GET /health` | Checks the server is up; returns the judge model and prompt version, valid SDGs, and whether the classifier is loaded | No |
+| `POST /classify` | Part 1: judges one excerpt against one SDG | Yes, 1 (more only on retry) |
+| `POST /predict` | Part 2: returns the 3 most probable SDGs with probabilities, the model version and the latency | No |
 
 **Errors**
 
@@ -62,6 +87,7 @@ sdg_api/prompts.py  fills the prompt template and splits it into system instruct
 |---|---|
 | 422 | SDG outside 1–15, or empty / blank text. Rejected before any OpenAI call. |
 | 502 | The model gave no valid `{"label": 0\|1}` after 3 attempts (the response includes the raw answer and the cost already spent), or OpenAI returned an error. |
+| 503 | `/predict` only: the classifier model file is missing or invalid (see "Run it locally"). `/classify` keeps working. |
 
 ## Evaluation against human annotators
 
@@ -161,7 +187,7 @@ Outputs in `results/`: the sample (text IDs and human votes), the LLM prediction
 
 ## Run it locally
 
-Requires Python 3.10+ and your own OpenAI API key.
+Requires Python 3.10+. `/classify` also needs your own OpenAI API key.
 
 ```bash
 git clone https://github.com/fer44tnh/sdg-relevance-api.git
@@ -172,7 +198,17 @@ cp .env.example .env        # then put your own key in .env (never committed)
 uvicorn sdg_api.api:app --reload
 ```
 
-Open http://127.0.0.1:8000/docs to try the endpoints in the browser, or see [`notebooks/demo.ipynb`](notebooks/demo.ipynb).
+Open http://127.0.0.1:8000/ for the demo page, http://127.0.0.1:8000/docs to try the endpoints in the browser, or see [`notebooks/demo.ipynb`](notebooks/demo.ipynb).
+
+**`/predict` needs a trained model.** Trained models are not committed (`models/` is git-ignored). Train model A once (TF-IDF + logistic regression, CPU only) with the OSDG CSV in `data/`:
+
+```bash
+pip install -r requirements-ml.txt   # see the comments in the file for the CPU build of PyTorch
+python scripts/prepare_data.py --data data/osdg-community-dataset-v21-09-30.csv
+python scripts/run_classifier.py --model tfidf     # writes models/tfidf_lr.joblib
+```
+
+Until then, `/predict` answers 503 and everything else works.
 
 From Python:
 
@@ -181,6 +217,10 @@ import requests
 r = requests.post("http://127.0.0.1:8000/classify",
                   json={"text": "Access to clean drinking water in rural villages", "sdg": 6})
 print(r.json()["decision"], r.json()["cost_usd"])
+
+r = requests.post("http://127.0.0.1:8000/predict",
+                  json={"text": "Access to clean drinking water in rural villages"})
+print(r.json()["top3"])
 ```
 
 ## Tests
@@ -189,33 +229,249 @@ print(r.json()["decision"], r.json()["cost_usd"])
 pytest -q
 ```
 
-26 tests cover valid and invalid input, retries, parsing, cost calculation, prompt building, and the evaluation script (sampling, resuming, budget cap, metrics), and that every prompt file renders. None of them calls OpenAI.
+155 tests, run on every push by GitHub Actions. They cover the API (valid and invalid input, retries, parsing, cost, the 503 path of `/predict`), prompt building, the judge evaluation script (sampling, resuming, budget cap, metrics), and the classifier code (labels and document-level split, metrics and bootstrap, each model, plots, report). None of them calls OpenAI or needs the dataset. Heavy models are replaced by small fakes in the tests, so CI installs only `requirements.txt`.
 
 ## Project structure
 
 ```
-sdg_api/
-  config.py     paths, model, SDG descriptions, OpenAI client (key read from .env)
-  prompts.py    prompt template filling and instructions/input split
-  judge.py      classify(): OpenAI call, retries, label parsing, cost
-  api.py        FastAPI app: /health and /classify
+sdg_api/                        the API
+  config.py                     paths, models, SDG descriptions, OpenAI client (key read from .env)
+  prompts.py                    prompt template filling and instructions/input split
+  judge.py                      Part 1: classify(): OpenAI call, retries, label parsing, cost
+  predictor.py                  Part 2: loads the trained classifier, top-3 SDGs
+  api.py                        FastAPI app: /, /health, /classify, /predict
+  static/index.html             demo page for /predict
+sdg_classifier/                 Part 2: data, models and evaluation
+  data.py                       labels from votes, agreement bands, document-level split
+  evaluate.py                   macro-F1, top-3, ECE, document-level bootstrap, paired comparisons
+  models/                       tfidf, embeddings, zeroshot, setfit_model, local_llm
+  plots.py, report.py           figures and result files
 prompts/
-  judge/                        prompt templates (v3, relevance, data verification)
+  judge/                        Part 1 prompt templates (v3, relevance, data verification)
+  multiclass/                   Part 2 prompt for the local LLM
   sdg_description.json          SDG names and goal statements (SDGs 1–15)
-notebooks/demo.ipynb            starts the API and calls it
-scripts/evaluate_judge.py       evaluation against the OSDG human labels
-results/                        evaluation outputs (no excerpt texts)
-tests/                          test suite (fake OpenAI client)
+scripts/
+  evaluate_judge.py             Part 1: evaluation against the OSDG human labels
+  prepare_data.py               Part 2: labels and train/validation/test split
+  run_classifier.py             Part 2: trains and scores one model
+  make_readme_figures.py        figures used in this README
+splits/                         excerpt IDs of the train / validation / test split
+notebooks/
+  demo.ipynb                    starts the API and calls it
+  part2_classifier.ipynb        full Part 2 analysis
+results/                        evaluation outputs (no excerpt texts); Part 2 in results/part2/
+tests/                          test suite (fake OpenAI client, no dataset needed)
 ```
 
+## Part 2: multi-class classifier
+
+Part 1 asks an LLM whether one excerpt is relevant to one given SDG. Part 2 asks a different question: **which of SDGs 1–15 is this excerpt about?** Five free models run on a 2-core CPU with no GPU, all scored on the same held-out documents. Every number below comes from a file in [`results/part2/`](results/part2/), and the full analysis, with per-SDG results, confusion matrices and calibration plots, is in [`notebooks/part2_classifier.ipynb`](notebooks/part2_classifier.ipynb).
+
+### Labels: from accept/reject votes to one SDG per excerpt
+
+OSDG-CD does not give each excerpt a free-choice SDG label. Each excerpt comes with **one candidate SDG**, and volunteers voted to accept or reject that candidate. We turn the votes into a class label as follows:
+
+| Votes on the candidate SDG | Excerpts | What we do |
+|---|---:|---|
+| More accept than reject | 25,788 (80.3%) | **Kept**, with the candidate SDG as its class |
+| More reject than accept | 5,260 | Dropped |
+| Tie | 1,072 | Dropped |
+| **Total (SDGs 1–15)** | **32,120** (from 2,683 documents) | |
+
+- **Why rejected excerpts are dropped.** A rejection says the excerpt is *not* about the candidate SDG. It does not say which SDG it *is* about, if any, so it gives no class label.
+- **Why ties are dropped.** With equal votes on each side, there is no majority to say whether the candidate SDG applies.
+- **Agreement bands.** Kept excerpts are also grouped by how strongly the volunteers agreed, with agreement = |accept − reject| / (accept + reject):
+  - *unanimous*: agreement = 1;
+  - *clear*: agreement of at least 0.5 and below 1;
+  - *narrow*: agreement below 0.5.
+
+  The test set is 53% unanimous, 24% clear and 23% narrow.
+- **No duplicates.** There were no exact duplicate excerpts (compared after lowercasing and collapsing whitespace).
+- **Class imbalance.** The 15 classes are unbalanced: in the test set, SDG 12 has 58 excerpts and SDG 5 has 487.
+- **Main metric.** Macro-F1 weights every SDG equally, so it is the main metric.
+
+### Split by document, not by excerpt
+
+OSDG-CD excerpts are cut from longer documents (reports and papers), and excerpts from the same report share vocabulary, names, acronyms and topic. With a random split, the model would be tested on excerpts whose sibling excerpts it trained on, so it could score well by recognising the *report* rather than the *SDG*. We therefore split by **document**, so all excerpts of a report stay in one split. The split is stratified by SDG, with a fixed seed of 42 (`StratifiedGroupKFold`):
+
+| Split | Excerpts | Documents |
+|---|---:|---:|
+| Train | 18,033 (70%) | 1,835 |
+| Validation | 3,889 (15%) | 390 |
+| Test | 3,866 (15%) | 390 |
+
+We did not measure how much a random split would inflate scores on OSDG-CD. The document-level split is a design choice, not a tested effect.
+
+### Models
+
+All five models are free, run locally on CPU and need no API key:
+
+| | Model | What it is |
+|---|---|---|
+| A | **TF-IDF + logistic regression** | Word and bigram features; `C` tuned on validation |
+| B | **bge-small + logistic regression** | [`BAAI/bge-small-en-v1.5`](https://huggingface.co/BAAI/bge-small-en-v1.5) sentence embeddings (frozen) with a logistic-regression head |
+| C | **Zero-shot bge-small** | Cosine similarity between each excerpt and the 15 UN goal statements. No OSDG labels are used; only a temperature is fitted on validation |
+| D | **SetFit, N = 16** | bge-small fine-tuned on 16 labelled excerpts per SDG (240 in total) |
+| E | **Llama 3.2 3B** | Run locally with [Ollama](https://ollama.com), asked for its top-3 SDGs. Scored on a 300-excerpt subset only (see below) |
+
+### Main results
+
+Every interval is a **95% confidence interval** from a bootstrap that resamples *documents* (1,000 resamples), matching the document-level split. Model differences are judged with a **paired** bootstrap on the same resamples.
+
+**Full test set (3,866 excerpts, 390 documents): models A–D**
+
+| Model | Macro-F1 [95% CI] | Accuracy [95% CI] | Top-3 accuracy [95% CI] | ECE | Seconds per 1,000 texts | Size on disk | Cost |
+|---|---|---|---|---:|---:|---:|---:|
+| A: TF-IDF + LR | 0.743 [0.697, 0.770] | 0.784 [0.747, 0.819] | 0.936 [0.919, 0.952] | 0.187 | 0.22 | 23 MB | $0 |
+| B: bge-small + LR | 0.735 [0.690, 0.763] | 0.779 [0.742, 0.815] | 0.944 [0.930, 0.956] | 0.065 | 43 | 128 MB | $0 |
+| C: zero-shot bge-small | 0.427 [0.385, 0.468] | 0.425 [0.383, 0.477] | 0.781 [0.740, 0.818] | 0.064 (approx.) | 45 | 128 MB | $0 |
+| D: SetFit N = 16 | 0.683 [0.640, 0.711] | 0.748 [0.707, 0.789] | 0.914 [0.893, 0.932] | 0.271 | 44 | 128 MB | $0 |
+
+**300-excerpt subset (20 per SDG, from the test set): models A–E**
+
+| Model | Macro-F1 [95% CI] | Accuracy [95% CI] | Top-3 accuracy [95% CI] | ECE | Seconds per 1,000 texts | Size on disk | Cost |
+|---|---|---|---|---:|---:|---:|---:|
+| A: TF-IDF + LR | 0.787 [0.718, 0.836] | 0.787 [0.728, 0.844] | 0.910 [0.873, 0.946] | 0.184 | 0.22 | 23 MB | $0 |
+| B: bge-small + LR | 0.768 [0.696, 0.812] | 0.770 [0.702, 0.828] | 0.923 [0.888, 0.958] | 0.058 | 43 | 128 MB | $0 |
+| C: zero-shot bge-small | 0.483 [0.407, 0.540] | 0.490 [0.412, 0.568] | 0.807 [0.753, 0.856] | 0.095 (approx.) | 45 | 128 MB | $0 |
+| D: SetFit N = 16 | 0.701 [0.631, 0.742] | 0.717 [0.639, 0.780] | 0.913 [0.878, 0.948] | 0.238 | 44 | 128 MB | $0 |
+| E: Llama 3.2 3B (Ollama) | 0.550 [0.473, 0.601] | 0.537 [0.477, 0.603] | 0.810 [0.762, 0.857] | n/a | 4,493 | 1,926 MB | $0 |
+
+How to read the tables:
+
+- **Cost** is $0 for every model: open models running locally, with no paid API. Electricity is not counted.
+- **ECE** (expected calibration error, 10 bins) shows how far predicted probabilities are from observed accuracy. It has no confidence interval.
+  - C's scores are a softmax over similarities, so its ECE is only approximate.
+  - E returns ranks, not probabilities, so ECE does not apply.
+- **Speed and size** are the same in both tables because they are properties of the model; only the scores are recomputed on the subset.
+- **Subset scores are not comparable with full-test scores.** The subset is balanced by SDG, while the full test set is not.
+
+What the paired comparisons support:
+
+- **A and B are tied.** B − A = −0.008 [−0.026, +0.009] in macro-F1. A is about 200× faster per text and 5.6× smaller on disk. B's probabilities are better calibrated (ECE 0.065 vs 0.187); A's are *under*-confident, meaning it is right more often than its probabilities say.
+- **SetFit with 16 labelled excerpts per SDG (D) is below A and B.**
+  - D − A = −0.061 [−0.086, −0.031].
+  - D − B = −0.052 [−0.072, −0.031].
+  - Fine-tuning does help at that size: compared with a frozen bge-small + LR trained on the same 240 excerpts, D − frozen = +0.026 [+0.006, +0.046].
+- **Zero-shot (C) is far below the trained models.** C − A = −0.316 [−0.353, −0.263]. The goal statements alone are not enough.
+- **Llama 3.2 3B (E) is below A, B and D on the subset.**
+  - E − A = −0.237 [−0.316, −0.165].
+  - E − B = −0.218 [−0.295, −0.143].
+  - E − D = −0.152 [−0.228, −0.078].
+  - It is not reliably better than zero-shot bge-small: E − C = +0.067 [−0.008, +0.134].
+  - It is also about 20,000× slower than A.
+
+### Speed vs accuracy
+
+![Macro-F1 with 95% CI against CPU seconds per 1,000 texts, log scale](results/part2/f1_vs_time.png)
+
+Timings come from one run per model on the machine below:
+
+- **A and D:** the full test set.
+- **B and C:** 1,000 random test texts, with no embedding cache.
+- **E:** the 300-excerpt subset, one Ollama call per excerpt.
+
+Read them as orders of magnitude, not exact ratios. The chart is drawn by `python scripts/make_readme_figures.py`.
+
+### Results by agreement band (full test set)
+
+Macro-F1 [95% CI] by how strongly the volunteers agreed on the label:
+
+| Model | Unanimous (n = 2,059) | Clear (n = 924) | Narrow (n = 883) |
+|---|---|---|---|
+| A: TF-IDF + LR | 0.817 [0.774, 0.845] | 0.726 [0.667, 0.763] | 0.581 [0.519, 0.620] |
+| B: bge-small + LR | 0.807 [0.764, 0.832] | 0.725 [0.666, 0.763] | 0.579 [0.522, 0.617] |
+| C: zero-shot bge-small | 0.499 [0.456, 0.536] | 0.390 [0.336, 0.433] | 0.288 [0.245, 0.333] |
+| D: SetFit N = 16 | 0.749 [0.704, 0.781] | 0.665 [0.608, 0.705] | 0.538 [0.481, 0.578] |
+
+For every model, the score falls by 0.21–0.24 from unanimous to narrow excerpts, and the unanimous and narrow intervals do not overlap. Narrow excerpts are the ones the volunteers themselves nearly split on. These numbers cannot tell model errors on hard texts apart from noisier labels. The same breakdown for the 300-excerpt subset, including model E, is in the notebook. Its intervals are much wider: the narrow band there has 61 excerpts.
+
+### Training-threshold experiment (model A)
+
+Should low-agreement excerpts be removed from *training*? Model A was retrained four times, each time keeping only training excerpts whose agreement is at least a threshold. Validation and test were unchanged, and `C` was retuned each time.
+
+| Version | Agreement ≥ | Training excerpts | Validation macro-F1 | Test macro-F1 [95% CI] | Test ECE |
+|---|---:|---:|---:|---|---:|
+| T0 (selected) | 0 | 18,033 | 0.752 | 0.743 [0.697, 0.770] | 0.187 |
+| T1 | 0.33 | 17,136 | 0.748 | 0.741 [0.695, 0.767] | 0.189 |
+| T2 | 0.5 | 14,046 | 0.747 | 0.746 [0.700, 0.773] | 0.113 |
+| T3 | 0.75 | 10,383 | 0.737 | 0.745 [0.700, 0.769] | 0.134 |
+
+- **Overall:** dropping up to 42% of the training data (T3) did not change test macro-F1. None of the 6 paired differences between versions has a 95% CI that excludes 0, and all are below 0.006 in size.
+- **By band:** none of the 18 band-level differences has a 95% CI that excludes 0.
+- **Top-3 accuracy:** T3 is lower than T0–T2 by 0.010–0.013, and those CIs exclude 0.
+- **ECE:** T2 and T3 have a lower ECE, but ECE has no CI here.
+- **Choice:** T0 had the best validation macro-F1, so it is the version the API serves (`POST /predict`).
+
+### Machine and compute
+
+Everything in Part 2 runs on **CPU with free, open models**: no GPU and no paid API. The machine was a virtual machine with:
+
+- an Intel Xeon Platinum 8370C (2 cores / 4 threads, 2.8 GHz);
+- 16 GB RAM;
+- no GPU;
+- Windows 10.
+
+Full details and library versions are in [`results/part2/machine.json`](results/part2/machine.json). The heavy dependencies are kept in `requirements-ml.txt` (CPU build of PyTorch), so CI installs only `requirements.txt`.
+
+To reproduce (needs the OSDG CSV in `data/` and `requirements-ml.txt`; model E also needs Ollama):
+
+```bash
+python scripts/prepare_data.py --data data/osdg-community-dataset-v21-09-30.csv
+python scripts/run_classifier.py --model tfidf        # A, including T0-T3
+python scripts/run_classifier.py --model embed        # B (embeds all excerpts once: 20 min here)
+python scripts/run_classifier.py --model zeroshot     # C
+python scripts/run_classifier.py --model setfit       # D (training: 23 min here)
+python scripts/run_classifier.py --model llm          # E (300 excerpts: 22 min here)
+python scripts/make_readme_figures.py
+```
+
+### Comparability with published OSDG-CD results
+
+Published results on OSDG-CD use other label filters, other dataset releases and other class sets. None of the three below reports a document-level split: Angin et al. use random cross-validation, LëtzSDG samples its OSDG-CD texts at random, and Cadeddu et al. do not say how they split. Our numbers are therefore **not directly comparable** with theirs. They are reference points only, each on a different setup:
+
+| Study | Setup | Reported result |
+|---|---|---|
+| Angin et al. (2022), *Sustainability* | OSDG-CD 04.2022 release; agreement ≥ 0.6 and more accepts than rejects; 15 SDGs; random 5-fold cross-validation; TF-IDF + LR / SVM, BERT-large, RoBERTa-large | F1 0.88 (LR), 0.89 (SVM), 0.92 (RoBERTa-large); the F1 averaging is not stated |
+| Cadeddu et al. (2025), *IEEE Access* | OSDG-CD October-2023 release; SDGs 1–16 plus "Other"; accepts > 2 × rejects and agreement ≥ 0.75; balanced classes | Macro-F1 0.77 (GPT-3.5), 0.75 (flan-t5-large) |
+| Bergeron et al. (2025), LëtzSDG, IEEE BigData | Evaluation set of 1,869 texts: 1,000 random OSDG-CD excerpts with agreement ≥ 0.75 plus 869 SDGi Corpus texts; 17 SDGs; models trained on other data or zero-shot | Macro-F1 0.85 (LëtzSDG, 110M BERT-type), 0.68 (Llama 3.2 3B zero-shot), 0.56 (BART-large-MNLI zero-shot), 0.88–0.91 (closed LLMs) |
+
+Our test set keeps *every* majority-accepted excerpt, including the 23% in the narrow band. The studies above restrict to agreement ≥ 0.6 or ≥ 0.75, and on our own data scores are clearly higher on the higher-agreement bands (see above).
+
+### Limitations
+
+- **Single-label data.** Each excerpt has one candidate SDG, but many excerpts plausibly touch several. A "wrong" top-1 prediction can be a reasonable second SDG; top-3 accuracy is reported partly for this reason.
+- **Unknown provenance.** The release does not fully document how excerpts were selected and how each excerpt's candidate SDG was chosen, so any selection bias in that step carries over into the labels.
+- **Possible pretraining contamination.** OSDG-CD has been public since at least 2021. Llama 3.2 3B, and to a lesser degree the bge-small encoder, may have seen some of it during pretraining. This cannot be checked from outside.
+- **CPU timing depends on the machine.** Timings are single runs on a shared virtual machine, with different batch sizes per model. Expect other hardware to give different absolute numbers; only the orders of magnitude are likely to hold.
+- **Small samples.** Model E was scored on 300 excerpts only, so its intervals are wide. SetFit was run at a single size (16 per SDG) and seed.
+
+### Data credit
+
+OSDG Community Dataset (OSDG-CD), by OSDG, UNDP IICPSD SDG AI Lab and PPMI, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), DOI [10.5281/zenodo.5550238](https://doi.org/10.5281/zenodo.5550238). This project uses the 2021-09-30 release. The data is not redistributed here: `results/part2/` holds only excerpt IDs, labels, predictions and metrics.
+
+References:
+
+- Angin, M., Taşdemir, B., Yılmaz, C. A., Demiralp, G., Atay, M., Angin, P., & Dikmener, G. (2022). A RoBERTa approach for automated processing of sustainability reports. *Sustainability*, 14(23), 16139. https://doi.org/10.3390/su142316139
+- Cadeddu, A., et al. (2025). A comparative study of task adaptation techniques of large language models for identifying Sustainable Development Goals. *IEEE Access*, 13, 175271–175291. https://doi.org/10.1109/ACCESS.2025.3618017
+- Bergeron, L., François, J., State, R., & Hilger, J. (2025). Leveraging large language models to build computationally efficient models for sustainable finance investment decision support (LëtzSDG). *IEEE BigData 2025*. https://doi.org/10.1109/BigData66926.2025.11402269
+
 ## Next steps
+
+Part 1 (LLM judge):
 
 - Score each excerpt with a probability (token log-probabilities) instead of 0/1, report ROC-AUC, and choose the threshold per use case.
 - A real panel: judges from different model families (e.g. GPT, Claude, Gemini), whose errors are less correlated than different wordings of one model.
 - Confirm any chosen set-up on fresh excerpts not used for the comparison.
 - Compare against the share of humans who accepted each label, not only the majority.
 - Turn the unanimous excerpts into a fixed test set with a minimum accuracy, checked automatically before any prompt or model change.
-- Add a budget cap and API-key authentication before any public deployment, plus a Dockerfile.
+- Add a budget cap and API-key authentication before any public deployment.
+
+Part 2 (classifier):
+
+- Fine-tune a full transformer (for example DeBERTa or ClimateBERT) on a GPU and compare it with model A.
+- Run SetFit at more sizes and seeds.
+- Packaging and MLOps: Dockerfile, experiment tracking and model versioning.
 
 ## Author
 

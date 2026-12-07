@@ -23,6 +23,16 @@ with open(PROMPTS_DIR / 'sdg_description.json', encoding='utf-8') as f:
     SDG_DESCRIPTIONS = json.load(f)
 VALID_SDGS = sorted(int(k) for k in SDG_DESCRIPTIONS)
 
+# --- /predict: the Part 2 multi-class classifier (model A, TF-IDF + logistic regression) -----------
+# A scikit-learn text pipeline saved with joblib (raw text in, predict_proba out), as written by
+# `python scripts/run_classifier.py --model tfidf`. Override with the SDG_CLASSIFIER_MODEL_PATH
+# environment variable. Only point it at files you trust: joblib files are pickles and run code on load.
+CLASSIFIER_MODEL_PATH = Path(os.environ.get('SDG_CLASSIFIER_MODEL_PATH') or REPO_ROOT / 'models' / 'tfidf_lr.joblib')
+
+# Longer texts are cut to this many characters and the response carries a warning.
+# For scale: OSDG excerpts, which the model was trained on, are 301-1,297 characters.
+MAX_PREDICT_CHARS = 5000
+
 
 @lru_cache(maxsize=1)
 def get_client():
