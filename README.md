@@ -513,6 +513,7 @@ Part 1 (LLM judge):
 
 - Score each excerpt with a probability (token log-probabilities) instead of 0/1, report ROC-AUC, and choose the threshold per use case.
 - A real panel: judges from different model families (e.g. GPT, Claude, Gemini), whose errors are less correlated than different wordings of one model.
+- An agentic judge: two LLM agents debate whether an excerpt fits the SDG and a third agent decides, compared with single judges and with how much the humans disagreed.
 - Confirm any chosen set-up on fresh excerpts not used for the comparison.
 - Compare against the share of humans who accepted each label, not only the majority.
 - Turn the unanimous excerpts into a fixed test set with a minimum accuracy, checked automatically before any prompt or model change.
