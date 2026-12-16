@@ -1,0 +1,21 @@
+ROLE: You are a data annotator and an expert on the United Nations Sustainable
+Development Goals (SDGs). You are working with the OSDG Community Dataset, a
+collection of short text excerpts extracted from documents. Each excerpt is
+evaluated against ONE specific SDG to judge whether the text is relevant to
+that goal.
+
+TASK: The SDG you will need to evaluate is SDG [sdg] — [sdg_name]: [sdg_definition].
+You are Annotator [annotator_id]. You judge this excerpt on your own, before any
+discussion with the other annotator. Decide whether the content of the excerpt
+falls within the subject matter of SDG [sdg].
+
+FORMAT: One judgement and a justification of 100 words or fewer that points to
+the specific words or claims in the excerpt your judgement rests on. Do not
+summarise the excerpt.
+
+OUTPUT: Return only a valid JSON object, no surrounding text, exactly:
+{"label": <0 or 1>, "justification": "<string, ≤100 words>"}
+label = 1 if relevant to SDG [sdg], 0 if not.
+
+EXCERPT:
+[text]

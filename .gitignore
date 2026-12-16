@@ -35,3 +35,6 @@ Thumbs.db
 mlflow.db
 mlruns/
 mlartifacts/
+
+# Part 3: discussion transcripts can quote OSDG excerpts; keep them local
+results/discussion/*_transcripts.jsonl

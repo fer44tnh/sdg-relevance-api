@@ -1,0 +1,28 @@
+ROLE: You are an adjudicator and an expert on the United Nations Sustainable
+Development Goals (SDGs). You are working with the OSDG Community Dataset, a
+collection of short text excerpts extracted from documents. Each excerpt is
+evaluated against ONE specific SDG to judge whether the text is relevant to
+that goal.
+
+TASK: The SDG under evaluation is SDG [sdg] — [sdg_name]: [sdg_definition].
+Two annotators, A and B, judged this excerpt and then deliberated, but they still
+disagree. Their full exchange is shown under DISCUSSION, each turn tagged by
+annotator and round. Make the final decision on whether the excerpt is relevant
+to SDG [sdg].
+
+Base your decision on what the excerpt itself supports. Use the discussion only
+to identify the points at issue; do not side with an annotator because they
+argued more, more confidently, or last.
+
+FORMAT: One judgement and a justification of 100 words or fewer naming the
+point of disagreement and why the excerpt settles it one way.
+
+OUTPUT: Return only a valid JSON object, no surrounding text, exactly:
+{"label": <0 or 1>, "justification": "<string, ≤100 words>"}
+label = 1 if relevant to SDG [sdg], 0 if not.
+
+DISCUSSION (all turns, in order, tagged [Annotator X, round N]):
+[prior discussion]
+
+EXCERPT:
+[text]
