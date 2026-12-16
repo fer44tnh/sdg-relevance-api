@@ -492,6 +492,9 @@ The API image alone also works: `docker build -t sdg-relevance-api .` then `dock
 
 **Experiment tracking.** `scripts/log_results_to_mlflow.py` turns each result file into one MLflow run, without re-running any model or API call: 4 runs for the Part 1 prompt variants (model snapshot, prompt file, accuracy, kappa, recall on accepted and rejected excerpts, cost) and 13 for Part 2 (models A–E, the T0–T3 training-threshold versions and the 300-excerpt subset scores: macro-F1 with its 95% CI bounds, accuracy, top-3, ECE, macro-F1 by agreement band, speed, size, hyperparameters). The metrics JSON and the predictions are attached to each run. Re-running the script skips files already logged. The UI then compares runs side by side, which the JSON files alone do not.
 
+
+![MLflow UI comparing the Part 2 runs](docs/Model_evaluation.png)
+
 **Model versioning.** `scripts/model_registry.py` registers a trained model as a new version of `sdg-classifier`, with its test metrics, and moves the `production` alias:
 
 | Task | Command |
